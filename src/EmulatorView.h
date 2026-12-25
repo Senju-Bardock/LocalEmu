@@ -46,6 +46,8 @@ private:
     static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id);
 
     bool fail(const QString &message);
+    void loadSave();
+    void writeSave();
     void setStatus(const QString &status);
 
     static EmulatorView *s_instance;
@@ -56,10 +58,15 @@ private:
     void (*m_run)() = nullptr;
     void (*m_unloadGame)() = nullptr;
     void (*m_deinit)() = nullptr;
+    void *(*m_memoryData)(unsigned) = nullptr;
+    size_t (*m_memorySize)(unsigned) = nullptr;
 
     QByteArray m_rom;       // the core may keep reading it while you play
     QByteArray m_romPath;
     QByteArray m_directory;
+    QString m_savePath;     // .srm file next to the game
+    QByteArray m_lastSave;  // what is already on disk
+    QTimer m_saveTimer;
 
     QImage m_frame;
     QImage::Format m_format = QImage::Format_RGB555;

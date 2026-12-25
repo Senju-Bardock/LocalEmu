@@ -4,7 +4,7 @@ project(LocalEmu LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_packkage(Qt6 REQUIRED COMPONENTS Quick)
+find_package(Qt6 REQUIRED COMPONENTS Quick)
 qt_standard_project_setup()
 
 qt_add_executable(localemu src/main.cpp)

@@ -3,8 +3,12 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QPainter>
+#include <QSaveFile>
+
+#include <cstring>
 
 EmulatorView *EmulatorView::s_instance = nullptr;
 
@@ -13,6 +17,8 @@ EmulatorView::EmulatorView(QQuickItem *parent) : QQuickPaintedItem(parent)
     s_instance = this;
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, [this] { m_run(); });
+    // Autosave, in case the app is killed before closing normally
+    connect(&m_saveTimer, &QTimer::timeout, this, &EmulatorView::writeSave);
     setStatus("Open a core and a game");
 }
 
@@ -61,6 +67,8 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     resolve(m_run, "retro_run");
     resolve(m_unloadGame, "retro_unload_game");
     resolve(m_deinit, "retro_deinit");
+    resolve(m_memoryData, "retro_get_memory_data");
+    resolve(m_memorySize, "retro_get_memory_size");
     if (!ok)
         return fail("That file is not a libretro core");
 
@@ -98,6 +106,11 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
         return fail("The core could not load that game");
     m_gameLoaded = true;
 
+    const QFileInfo info(file);
+    m_savePath = info.path() + "/" + info.completeBaseName() + ".srm";
+    loadSave();
+    m_saveTimer.start(5000);
+
     retro_system_av_info av = {};
     avInfo(&av);
     const double fps = av.timing.fps > 0 ? av.timing.fps : 60.0;
@@ -112,8 +125,11 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
 void EmulatorView::unload()
 {
     m_timer.stop();
-    if (m_gameLoaded)
+    m_saveTimer.stop();
+    if (m_gameLoaded) {
+        writeSave();   // before the core frees its memory
         m_unloadGame();
+    }
     if (m_initialized)
         m_deinit();
     m_gameLoaded = false;
@@ -124,6 +140,42 @@ void EmulatorView::unload()
     m_buttons.clear();
     m_frame = QImage();
     update();
+}
+
+// The cartridge's battery-backed RAM lives inside the core:
+// we copy it from the file when starting and back to the file when saving
+void EmulatorView::loadSave()
+{
+    void *memory = m_memoryData(RETRO_MEMORY_SAVE_RAM);
+    const size_t size = m_memorySize(RETRO_MEMORY_SAVE_RAM);
+    if (!memory || size == 0)   // this game cannot save
+        return;
+
+    QFile save(m_savePath);
+    if (save.open(QIODevice::ReadOnly)) {
+        const QByteArray data = save.readAll();
+        std::memcpy(memory, data.constData(), qMin(size, static_cast<size_t>(data.size())));
+    }
+    m_lastSave = QByteArray(static_cast<const char *>(memory), size);
+}
+
+void EmulatorView::writeSave()
+{
+    void *memory = m_memoryData(RETRO_MEMORY_SAVE_RAM);
+    const size_t size = m_memorySize(RETRO_MEMORY_SAVE_RAM);
+    if (!memory || size == 0)
+        return;
+
+    const QByteArray current(static_cast<const char *>(memory), size);
+    if (current == m_lastSave)   // nothing new to write
+        return;
+
+    // QSaveFile never leaves a half-written file behind
+    QSaveFile save(m_savePath);
+    if (save.open(QIODevice::WriteOnly) && save.write(current) == current.size() && save.commit())
+        m_lastSave = current;
+    else
+        qWarning() << "Could not write the save file:" << m_savePath;
 }
 
 bool EmulatorView::fail(const QString &message)

@@ -1,0 +1,16 @@
+build/
+*.user
+
+# Never commit cores, games, BIOS files or saves
+cores/*
+roms/*
+*.dll
+*.gb
+*.gbc
+*.gba
+*.nds
+*.iso
+*.bin
+*.cue
+*.sav
+*.srm

@@ -1,0 +1,69 @@
+#pragma once
+
+#include <QByteArray>
+#include <QImage>
+#include <QLibrary>
+#include <QQuickPaintedItem>
+#include <QSet>
+#include <QTimer>
+#include <QUrl>
+
+#include "libretro.h"
+
+// QML item that loads a libretro core, runs the game and draws it.
+// The libretro API uses global functions, so there can only be one view.
+class EmulatorView : public QQuickPaintedItem
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+
+public:
+    explicit EmulatorView(QQuickItem *parent = nullptr);
+    ~EmulatorView() override;
+
+    Q_INVOKABLE bool load(const QUrl &corePath, const QUrl &romPath);
+    Q_INVOKABLE void unload();
+
+    QString status() const { return m_status; }
+    void paint(QPainter *painter) override;
+
+signals:
+    void statusChanged();
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
+
+private:
+    // Callbacks invoked by the core
+    static bool environment(unsigned cmd, void *data);
+    static void videoRefresh(const void *data, unsigned width, unsigned height, size_t pitch);
+    static void audioSample(int16_t left, int16_t right);
+    static size_t audioBatch(const int16_t *data, size_t frames);
+    static void inputPoll();
+    static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id);
+
+    bool fail(const QString &message);
+    void setStatus(const QString &status);
+
+    static EmulatorView *s_instance;
+
+    QLibrary m_core;
+    bool m_initialized = false;
+    bool m_gameLoaded = false;
+    void (*m_run)() = nullptr;
+    void (*m_unloadGame)() = nullptr;
+    void (*m_deinit)() = nullptr;
+
+    QByteArray m_rom;       // the core may keep reading it while you play
+    QByteArray m_romPath;
+    QByteArray m_directory;
+
+    QImage m_frame;
+    QImage::Format m_format = QImage::Format_RGB555;
+    QSet<unsigned> m_buttons;
+    QTimer m_timer;
+    QString m_status;
+};

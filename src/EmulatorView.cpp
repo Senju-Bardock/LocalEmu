@@ -1,0 +1,235 @@
+#include "EmulatorView.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QKeyEvent>
+#include <QPainter>
+
+EmulatorView *EmulatorView::s_instance = nullptr;
+
+EmulatorView::EmulatorView(QQuickItem *parent) : QQuickPaintedItem(parent)
+{
+    s_instance = this;
+    m_timer.setTimerType(Qt::PreciseTimer);
+    connect(&m_timer, &QTimer::timeout, this, [this] { m_run(); });
+    setStatus("Open a core and a game");
+}
+
+EmulatorView::~EmulatorView()
+{
+    unload();
+    s_instance = nullptr;
+}
+
+bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
+{
+    unload();
+
+    m_core.setFileName(corePath.toLocalFile());
+    if (!m_core.load())
+        return fail("Could not load the core: " + m_core.errorString());
+
+    // Look up each API function inside the library
+    bool ok = true;
+    auto resolve = [&](auto &function, const char *name) {
+        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(m_core.resolve(name));
+        ok = ok && function;
+    };
+
+    void (*setEnvironment)(retro_environment_t) = nullptr;
+    void (*setVideo)(retro_video_refresh_t) = nullptr;
+    void (*setAudio)(retro_audio_sample_t) = nullptr;
+    void (*setAudioBatch)(retro_audio_sample_batch_t) = nullptr;
+    void (*setInputPoll)(retro_input_poll_t) = nullptr;
+    void (*setInputState)(retro_input_state_t) = nullptr;
+    void (*init)() = nullptr;
+    void (*systemInfo)(retro_system_info *) = nullptr;
+    void (*avInfo)(retro_system_av_info *) = nullptr;
+    bool (*loadGame)(const retro_game_info *) = nullptr;
+
+    resolve(setEnvironment, "retro_set_environment");
+    resolve(setVideo, "retro_set_video_refresh");
+    resolve(setAudio, "retro_set_audio_sample");
+    resolve(setAudioBatch, "retro_set_audio_sample_batch");
+    resolve(setInputPoll, "retro_set_input_poll");
+    resolve(setInputState, "retro_set_input_state");
+    resolve(init, "retro_init");
+    resolve(systemInfo, "retro_get_system_info");
+    resolve(avInfo, "retro_get_system_av_info");
+    resolve(loadGame, "retro_load_game");
+    resolve(m_run, "retro_run");
+    resolve(m_unloadGame, "retro_unload_game");
+    resolve(m_deinit, "retro_deinit");
+    if (!ok)
+        return fail("That file is not a libretro core");
+
+    m_directory = QDir::toNativeSeparators(QCoreApplication::applicationDirPath()).toUtf8();
+    m_format = QImage::Format_RGB555;   // libretro's default format
+
+    setEnvironment(environment);
+    init();
+    m_initialized = true;
+    setVideo(videoRefresh);
+    setAudio(audioSample);
+    setAudioBatch(audioBatch);
+    setInputPoll(inputPoll);
+    setInputState(inputState);
+
+    retro_system_info system = {};
+    systemInfo(&system);
+
+    const QString file = romPath.toLocalFile();
+    m_romPath = QDir::toNativeSeparators(file).toUtf8();
+    retro_game_info game = {};
+    game.path = m_romPath.constData();
+
+    // Cartridge games are passed in memory; disc images by path
+    if (!system.need_fullpath) {
+        QFile rom(file);
+        if (!rom.open(QIODevice::ReadOnly))
+            return fail("Could not open the game");
+        m_rom = rom.readAll();
+        game.data = m_rom.constData();
+        game.size = static_cast<size_t>(m_rom.size());
+    }
+
+    if (!loadGame(&game))
+        return fail("The core could not load that game");
+    m_gameLoaded = true;
+
+    retro_system_av_info av = {};
+    avInfo(&av);
+    const double fps = av.timing.fps > 0 ? av.timing.fps : 60.0;
+    // Approximate: will be refined once we sync to audio
+    m_timer.start(qRound(1000.0 / fps));
+
+    setStatus(QString());
+    forceActiveFocus();
+    return true;
+}
+
+void EmulatorView::unload()
+{
+    m_timer.stop();
+    if (m_gameLoaded)
+        m_unloadGame();
+    if (m_initialized)
+        m_deinit();
+    m_gameLoaded = false;
+    m_initialized = false;
+    if (m_core.isLoaded())
+        m_core.unload();
+    m_rom.clear();
+    m_buttons.clear();
+    m_frame = QImage();
+    update();
+}
+
+bool EmulatorView::fail(const QString &message)
+{
+    unload();
+    setStatus(message);
+    return false;
+}
+
+void EmulatorView::setStatus(const QString &status)
+{
+    m_status = status;
+    emit statusChanged();
+}
+
+void EmulatorView::paint(QPainter *painter)
+{
+    if (m_frame.isNull())
+        return;
+
+    // Scale keeping the aspect ratio, with sharp pixels
+    const QSizeF size = QSizeF(m_frame.size()).scaled(boundingRect().size(), Qt::KeepAspectRatio);
+    const QRectF target((width() - size.width()) / 2, (height() - size.height()) / 2,
+                        size.width(), size.height());
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
+    painter->drawImage(target, m_frame);
+}
+
+bool EmulatorView::environment(unsigned cmd, void *data)
+{
+    switch (cmd) {
+    case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+        *static_cast<bool *>(data) = true;
+        return true;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        switch (*static_cast<const retro_pixel_format *>(data)) {
+        case RETRO_PIXEL_FORMAT_0RGB1555: s_instance->m_format = QImage::Format_RGB555; return true;
+        case RETRO_PIXEL_FORMAT_XRGB8888: s_instance->m_format = QImage::Format_RGB32; return true;
+        case RETRO_PIXEL_FORMAT_RGB565: s_instance->m_format = QImage::Format_RGB16; return true;
+        default: return false;
+        }
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        *static_cast<const char **>(data) = s_instance->m_directory.constData();
+        return true;
+    default:
+        return false;
+    }
+}
+
+void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+    if (!data)   // duplicated frame
+        return;
+    // copy() because the buffer belongs to the core
+    s_instance->m_frame = QImage(static_cast<const uchar *>(data), width, height,
+                                 pitch, s_instance->m_format).copy();
+    s_instance->update();
+}
+
+// Sound is the next step: discard it for now
+void EmulatorView::audioSample(int16_t, int16_t) {}
+size_t EmulatorView::audioBatch(const int16_t *, size_t frames) { return frames; }
+
+void EmulatorView::inputPoll() {}
+
+int16_t EmulatorView::inputState(unsigned port, unsigned device, unsigned, unsigned id)
+{
+    if (port != 0 || device != RETRO_DEVICE_JOYPAD)
+        return 0;
+    return s_instance->m_buttons.contains(id) ? 1 : 0;
+}
+
+static int buttonForKey(int key)
+{
+    switch (key) {
+    case Qt::Key_Up: return RETRO_DEVICE_ID_JOYPAD_UP;
+    case Qt::Key_Down: return RETRO_DEVICE_ID_JOYPAD_DOWN;
+    case Qt::Key_Left: return RETRO_DEVICE_ID_JOYPAD_LEFT;
+    case Qt::Key_Right: return RETRO_DEVICE_ID_JOYPAD_RIGHT;
+    case Qt::Key_X: return RETRO_DEVICE_ID_JOYPAD_A;
+    case Qt::Key_Z: return RETRO_DEVICE_ID_JOYPAD_B;
+    case Qt::Key_Return: return RETRO_DEVICE_ID_JOYPAD_START;
+    case Qt::Key_Backspace: return RETRO_DEVICE_ID_JOYPAD_SELECT;
+    default: return -1;
+    }
+}
+
+void EmulatorView::keyPressEvent(QKeyEvent *event)
+{
+    const int button = buttonForKey(event->key());
+    if (button < 0)
+        return QQuickPaintedItem::keyPressEvent(event);
+    m_buttons.insert(button);
+}
+
+void EmulatorView::keyReleaseEvent(QKeyEvent *event)
+{
+    const int button = buttonForKey(event->key());
+    if (button < 0)
+        return QQuickPaintedItem::keyReleaseEvent(event);
+    if (!event->isAutoRepeat())
+        m_buttons.remove(button);
+}
+
+void EmulatorView::focusOutEvent(QFocusEvent *)
+{
+    m_buttons.clear();
+}

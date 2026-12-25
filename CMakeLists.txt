@@ -19,3 +19,4 @@ qt_add_qml_module(localemu
 
 target_include_directories(localemu PRIVATE src third_party)
 target_link_libraries(localemu PRIVATE Qt6::Quick)
+set_target_properties(localemu PROPERTIES WIN32_EXECUTABLE ON)

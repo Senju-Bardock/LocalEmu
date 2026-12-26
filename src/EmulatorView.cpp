@@ -1,10 +1,13 @@
 #include "EmulatorView.h"
 
+#include <QAudioDevice>
+#include <QAudioFormat>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
+#include <QMediaDevices>
 #include <QPainter>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -17,7 +20,7 @@ EmulatorView::EmulatorView(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     s_instance = this;
     m_timer.setTimerType(Qt::PreciseTimer);
-    connect(&m_timer, &QTimer::timeout, this, [this] { m_run(); });
+    connect(&m_timer, &QTimer::timeout, this, &EmulatorView::tick);
     // Autosave, in case the app is killed before closing normally
     connect(&m_saveTimer, &QTimer::timeout, this, &EmulatorView::writeSave);
     setStatus("Open a core and a game");
@@ -122,8 +125,10 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     retro_system_av_info av = {};
     avInfo(&av);
     const double fps = av.timing.fps > 0 ? av.timing.fps : 60.0;
-    // Approximate: will be refined once we sync to audio
-    m_timer.start(qRound(1000.0 / fps));
+    startAudio(av.timing.sample_rate);
+    // With sound we check often and let the audio set the pace.
+    // Without it, one frame per tick is the best we can do.
+    m_timer.start(m_audio ? 4 : qRound(1000.0 / fps));
 
     setStatus(QString());
     forceActiveFocus();
@@ -134,6 +139,9 @@ void EmulatorView::unload()
 {
     m_timer.stop();
     m_saveTimer.stop();
+    m_audio.reset();
+    m_audioDevice = nullptr;
+    m_pending.clear();
     if (m_gameLoaded) {
         writeSave();   // before the core frees its memory
         m_unloadGame();
@@ -184,6 +192,52 @@ void EmulatorView::writeSave()
         m_lastSave = current;
     else
         qWarning() << "Could not write the save file:" << m_savePath;
+}
+
+void EmulatorView::startAudio(double sampleRate)
+{
+    QAudioFormat format;   // libretro always gives 16-bit stereo
+    format.setSampleRate(qRound(sampleRate));
+    format.setChannelCount(2);
+    format.setSampleFormat(QAudioFormat::Int16);
+
+    auto audio = std::make_unique<QAudioSink>(QMediaDevices::defaultAudioOutput(), format);
+    audio->setBufferSize(format.bytesForDuration(120000));   // microseconds
+    QIODevice *device = audio->start();
+    if (!device || audio->error() != QAudio::NoError) {
+        qWarning() << "No sound: could not open the audio device at" << format.sampleRate() << "Hz";
+        return;
+    }
+    m_audio = std::move(audio);
+    m_audioDevice = device;
+    m_audioTarget = format.bytesForDuration(60000);          // about 60 ms of delay
+}
+
+void EmulatorView::tick()
+{
+    if (!m_audio) {
+        m_run();
+        return;
+    }
+
+    // The device stopped (headphones unplugged, for example): carry on muted
+    if (m_audio->state() == QAudio::StoppedState) {
+        m_audio.reset();
+        m_audioDevice = nullptr;
+        m_pending.clear();
+        m_timer.start(17);
+        return;
+    }
+
+    // Run frames only while the sound queue is low
+    for (int frame = 0; frame < 4; ++frame) {
+        if (m_audio->bufferSize() - m_audio->bytesFree() + m_pending.size() >= m_audioTarget)
+            break;
+        m_run();
+        const qint64 written = m_audioDevice->write(m_pending);
+        if (written > 0)
+            m_pending.remove(0, written);
+    }
 }
 
 bool EmulatorView::fail(const QString &message)
@@ -244,9 +298,20 @@ void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned heigh
     s_instance->update();
 }
 
-// Sound is the next step: discard it for now
-void EmulatorView::audioSample(int16_t, int16_t) {}
-size_t EmulatorView::audioBatch(const int16_t *, size_t frames) { return frames; }
+void EmulatorView::audioSample(int16_t left, int16_t right)
+{
+    const int16_t samples[] = {left, right};
+    audioBatch(samples, 1);
+}
+
+size_t EmulatorView::audioBatch(const int16_t *data, size_t frames)
+{
+    // One audio frame = left + right sample
+    if (s_instance->m_audioDevice)
+        s_instance->m_pending.append(reinterpret_cast<const char *>(data),
+                                     frames * 2 * sizeof(int16_t));
+    return frames;
+}
 
 void EmulatorView::inputPoll() {}
 

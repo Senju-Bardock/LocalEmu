@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QAudioSink>
 #include <QByteArray>
 #include <QImage>
 #include <QLibrary>
@@ -7,6 +8,8 @@
 #include <QSet>
 #include <QTimer>
 #include <QUrl>
+
+#include <memory>
 
 #include "libretro.h"
 
@@ -48,6 +51,8 @@ private:
     bool fail(const QString &message);
     void loadSave();
     void writeSave();
+    void startAudio(double sampleRate);
+    void tick();
     void setStatus(const QString &status);
 
     static EmulatorView *s_instance;
@@ -64,7 +69,7 @@ private:
     QByteArray m_rom;       // the core may keep reading it while you play
     QByteArray m_romPath;
     QByteArray m_directory;
-    QString m_savePath;     // .srm file next to the game
+    QString m_savePath;     // .srm file in the app's data folder
     QByteArray m_lastSave;  // what is already on disk
     QTimer m_saveTimer;
 
@@ -72,5 +77,10 @@ private:
     QImage::Format m_format = QImage::Format_RGB555;
     QSet<unsigned> m_buttons;
     QTimer m_timer;
+
+    std::unique_ptr<QAudioSink> m_audio;
+    QIODevice *m_audioDevice = nullptr;  // where the samples are written
+    QByteArray m_pending;                // sound not yet accepted by the device
+    qsizetype m_audioTarget = 0;         // bytes we try to keep queued
     QString m_status;
 };

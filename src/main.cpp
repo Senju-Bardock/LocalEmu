@@ -4,6 +4,7 @@
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    app.setApplicationName("LocalEmu");   // names the data folder
 
     QQmlApplicationEngine engine;
     engine.load(QUrl("qrc:/LocalEmu/qml/Main.qml"));

@@ -313,13 +313,18 @@ size_t EmulatorView::audioBatch(const int16_t *data, size_t frames)
     return frames;
 }
 
-void EmulatorView::inputPoll() {}
+// The core calls this once per frame, before asking for the buttons
+void EmulatorView::inputPoll()
+{
+    s_instance->m_gamepad.poll();
+}
 
 int16_t EmulatorView::inputState(unsigned port, unsigned device, unsigned, unsigned id)
 {
     if (port != 0 || device != RETRO_DEVICE_JOYPAD)
         return 0;
-    return s_instance->m_buttons.contains(id) ? 1 : 0;
+    // Keyboard and gamepad work at the same time
+    return s_instance->m_buttons.contains(id) || s_instance->m_gamepad.isPressed(id) ? 1 : 0;
 }
 
 static int buttonForKey(int key)

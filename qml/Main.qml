@@ -23,6 +23,7 @@ ApplicationWindow {
         Row {
             ToolButton { text: "Choose core"; focusPolicy: Qt.NoFocus; onClicked: coreDialog.open() }
             ToolButton { text: "Open game"; focusPolicy: Qt.NoFocus; onClicked: romDialog.open() }
+            ToolButton { text: "Input settings"; focusPolicy: Qt.NoFocus; onClicked: inputDialog.open() }
         }
     }
 
@@ -36,6 +37,14 @@ ApplicationWindow {
         anchors.centerIn: parent
         text: emulator.status
         color: "white"
+    }
+
+    InputSettingsDialog {
+        id: inputDialog
+        input: emulator.input
+        currentCore: emulator.coreId
+        onAboutToShow: emulator.setPaused(true)
+        onClosed: { emulator.setPaused(false); emulator.forceActiveFocus() }
     }
 
     FileDialog {

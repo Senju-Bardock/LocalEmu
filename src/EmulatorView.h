@@ -11,6 +11,7 @@
 
 #include <memory>
 
+#include "Gamepad.h"
 #include "libretro.h"
 
 // QML item that loads a libretro core, runs the game and draws it.
@@ -75,7 +76,8 @@ private:
 
     QImage m_frame;
     QImage::Format m_format = QImage::Format_RGB555;
-    QSet<unsigned> m_buttons;
+    QSet<unsigned> m_buttons;   // held on the keyboard
+    Gamepad m_gamepad;
     QTimer m_timer;
 
     std::unique_ptr<QAudioSink> m_audio;

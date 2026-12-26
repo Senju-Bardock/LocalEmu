@@ -19,19 +19,21 @@ With `just`, from the "Qt (MinGW)" terminal in the Start Menu (CMake, Ninja and 
 
 ## Controls
 
-| Key | Button |
-|---|---|
-| Arrows | D-pad |
-| X / Z | A / B |
-| Enter | Start |
-| Backspace | Select |
+| Key | DualSense | Switch Pro | Button |
+|---|---|---|---|
+| Arrows | D-pad / left stick | D-pad / left stick | D-pad |
+| X / Z | Circle / Cross | A / B | A / B |
+| Enter | Options | + | Start |
+| Backspace | Create | - | Select |
+
+The first build downloads SDL3, so it needs internet and takes longer.
 
 ## Roadmap
 
 - [x] Load a core and show the game
 - [x] Sound and synchronization
 - [x] Save games
-- [ ] Gamepads (SDL)
+- [x] Gamepads (SDL)
 - [ ] GBA, PS1 and NDS
 - [ ] Game Library
 

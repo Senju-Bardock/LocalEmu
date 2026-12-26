@@ -12,6 +12,7 @@
 #include <memory>
 
 #include "Gamepad.h"
+#include "InputSettings.h"
 #include "libretro.h"
 
 // QML item that loads a libretro core, runs the game and draws it.
@@ -21,6 +22,8 @@ class EmulatorView : public QQuickPaintedItem
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString coreId READ coreId NOTIFY coreIdChanged)
+    Q_PROPERTY(InputSettings *input READ input CONSTANT)
 
 public:
     explicit EmulatorView(QQuickItem *parent = nullptr);
@@ -28,12 +31,16 @@ public:
 
     Q_INVOKABLE bool load(const QUrl &corePath, const QUrl &romPath);
     Q_INVOKABLE void unload();
+    Q_INVOKABLE void setPaused(bool paused);
 
     QString status() const { return m_status; }
+    QString coreId() const { return m_coreId; }
+    InputSettings *input() { return &m_input; }
     void paint(QPainter *painter) override;
 
 signals:
     void statusChanged();
+    void coreIdChanged();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -76,8 +83,10 @@ private:
 
     QImage m_frame;
     QImage::Format m_format = QImage::Format_RGB555;
-    QSet<unsigned> m_buttons;   // held on the keyboard
+    QSet<int> m_keys;           // keys being held
     Gamepad m_gamepad;
+    InputSettings m_input{m_gamepad};
+    QString m_coreId;           // "gambatte" for gambatte_libretro.dll
     QTimer m_timer;
 
     std::unique_ptr<QAudioSink> m_audio;

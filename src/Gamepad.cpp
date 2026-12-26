@@ -1,10 +1,9 @@
 #include "Gamepad.h"
 
 #include <QDebug>
+#include <QStringList>
 
 #include <algorithm>
-
-#include "libretro.h"
 
 Gamepad::Gamepad()
 {
@@ -51,40 +50,45 @@ void Gamepad::poll()
     }
 }
 
-bool Gamepad::isPressed(unsigned id) const
+bool Gamepad::isDown(const QString &input) const
 {
-    // SDL names face buttons by position. In libretro's layout (SNES style)
-    // A is the right button and B the bottom one.
-    SDL_GamepadButton button;
-    SDL_GamepadAxis axis = SDL_GAMEPAD_AXIS_INVALID;
-    int direction = 0;
-
-    switch (id) {
-    case RETRO_DEVICE_ID_JOYPAD_A: button = SDL_GAMEPAD_BUTTON_EAST; break;
-    case RETRO_DEVICE_ID_JOYPAD_B: button = SDL_GAMEPAD_BUTTON_SOUTH; break;
-    case RETRO_DEVICE_ID_JOYPAD_X: button = SDL_GAMEPAD_BUTTON_NORTH; break;
-    case RETRO_DEVICE_ID_JOYPAD_Y: button = SDL_GAMEPAD_BUTTON_WEST; break;
-    case RETRO_DEVICE_ID_JOYPAD_L: button = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER; break;
-    case RETRO_DEVICE_ID_JOYPAD_R: button = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER; break;
-    case RETRO_DEVICE_ID_JOYPAD_START: button = SDL_GAMEPAD_BUTTON_START; break;
-    case RETRO_DEVICE_ID_JOYPAD_SELECT: button = SDL_GAMEPAD_BUTTON_BACK; break;
-    case RETRO_DEVICE_ID_JOYPAD_UP:
-        button = SDL_GAMEPAD_BUTTON_DPAD_UP; axis = SDL_GAMEPAD_AXIS_LEFTY; direction = -1; break;
-    case RETRO_DEVICE_ID_JOYPAD_DOWN:
-        button = SDL_GAMEPAD_BUTTON_DPAD_DOWN; axis = SDL_GAMEPAD_AXIS_LEFTY; direction = 1; break;
-    case RETRO_DEVICE_ID_JOYPAD_LEFT:
-        button = SDL_GAMEPAD_BUTTON_DPAD_LEFT; axis = SDL_GAMEPAD_AXIS_LEFTX; direction = -1; break;
-    case RETRO_DEVICE_ID_JOYPAD_RIGHT:
-        button = SDL_GAMEPAD_BUTTON_DPAD_RIGHT; axis = SDL_GAMEPAD_AXIS_LEFTX; direction = 1; break;
-    default:
+    const QStringList parts = input.split(':');
+    if (parts.size() < 2)
         return false;
-    }
 
     // The stick goes up to 32767: ignore small movements and drift
     constexpr int deadzone = 16000;
+    const QByteArray name = parts[1].toUtf8();
 
+    if (parts[0] == "b") {
+        const SDL_GamepadButton button = SDL_GetGamepadButtonFromString(name.constData());
+        return std::any_of(m_pads.begin(), m_pads.end(), [&](SDL_Gamepad *pad) {
+            return SDL_GetGamepadButton(pad, button);
+        });
+    }
+
+    const SDL_GamepadAxis axis = SDL_GetGamepadAxisFromString(name.constData());
+    const int direction = parts.value(2) == "-" ? -1 : 1;
     return std::any_of(m_pads.begin(), m_pads.end(), [&](SDL_Gamepad *pad) {
-        return SDL_GetGamepadButton(pad, button)
-            || (direction != 0 && SDL_GetGamepadAxis(pad, axis) * direction > deadzone);
+        return SDL_GetGamepadAxis(pad, axis) * direction > deadzone;
     });
+}
+
+QString Gamepad::firstDown() const
+{
+    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) {
+        const auto button = static_cast<SDL_GamepadButton>(i);
+        const QString input = QString("b:") + SDL_GetGamepadStringForButton(button);
+        if (isDown(input))
+            return input;
+    }
+    for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i) {
+        const auto axis = static_cast<SDL_GamepadAxis>(i);
+        const QString base = QString("a:") + SDL_GetGamepadStringForAxis(axis);
+        for (const char *side : {":+", ":-"}) {
+            if (isDown(base + side))
+                return base + side;
+        }
+    }
+    return QString();
 }

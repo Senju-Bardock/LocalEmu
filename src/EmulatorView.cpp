@@ -76,6 +76,10 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     if (!ok)
         return fail("That file is not a libretro core");
 
+    m_coreId = QFileInfo(m_core.fileName()).completeBaseName().remove("_libretro");
+    m_input.activate(m_coreId);
+    emit coreIdChanged();
+
     m_directory = QDir::toNativeSeparators(QCoreApplication::applicationDirPath()).toUtf8();
     m_format = QImage::Format_RGB555;   // libretro's default format
 
@@ -153,9 +157,21 @@ void EmulatorView::unload()
     if (m_core.isLoaded())
         m_core.unload();
     m_rom.clear();
-    m_buttons.clear();
+    m_keys.clear();
     m_frame = QImage();
     update();
+}
+
+// Stops the game while the settings window is open
+void EmulatorView::setPaused(bool paused)
+{
+    m_keys.clear();
+    if (!m_gameLoaded)
+        return;
+    if (paused)
+        m_timer.stop();
+    else
+        m_timer.start();   // keeps the previous interval
 }
 
 // The cartridge's battery-backed RAM lives inside the core:
@@ -324,42 +340,25 @@ int16_t EmulatorView::inputState(unsigned port, unsigned device, unsigned, unsig
     if (port != 0 || device != RETRO_DEVICE_JOYPAD)
         return 0;
     // Keyboard and gamepad work at the same time
-    return s_instance->m_buttons.contains(id) || s_instance->m_gamepad.isPressed(id) ? 1 : 0;
-}
-
-static int buttonForKey(int key)
-{
-    switch (key) {
-    case Qt::Key_Up: return RETRO_DEVICE_ID_JOYPAD_UP;
-    case Qt::Key_Down: return RETRO_DEVICE_ID_JOYPAD_DOWN;
-    case Qt::Key_Left: return RETRO_DEVICE_ID_JOYPAD_LEFT;
-    case Qt::Key_Right: return RETRO_DEVICE_ID_JOYPAD_RIGHT;
-    case Qt::Key_X: return RETRO_DEVICE_ID_JOYPAD_A;
-    case Qt::Key_Z: return RETRO_DEVICE_ID_JOYPAD_B;
-    case Qt::Key_Return: return RETRO_DEVICE_ID_JOYPAD_START;
-    case Qt::Key_Backspace: return RETRO_DEVICE_ID_JOYPAD_SELECT;
-    default: return -1;
-    }
+    return s_instance->m_input.isPressed(id, s_instance->m_keys) ? 1 : 0;
 }
 
 void EmulatorView::keyPressEvent(QKeyEvent *event)
 {
-    const int button = buttonForKey(event->key());
-    if (button < 0)
+    if (!m_input.usesKey(event->key()))
         return QQuickPaintedItem::keyPressEvent(event);
-    m_buttons.insert(button);
+    m_keys.insert(event->key());
 }
 
 void EmulatorView::keyReleaseEvent(QKeyEvent *event)
 {
-    const int button = buttonForKey(event->key());
-    if (button < 0)
+    if (!m_input.usesKey(event->key()))
         return QQuickPaintedItem::keyReleaseEvent(event);
     if (!event->isAutoRepeat())
-        m_buttons.remove(button);
+        m_keys.remove(event->key());
 }
 
 void EmulatorView::focusOutEvent(QFocusEvent *)
 {
-    m_buttons.clear();
+    m_keys.clear();
 }

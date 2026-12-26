@@ -29,7 +29,7 @@ With `just`, fromthe "Qt (MinGW)" terminal in the Start Menu (CMake, Ninja and t
 ## Roadmap
 
 - [x] Load a core and show the game
-- [ ] Sound and synchronization
+- [x] Sound and synchronization
 - [x] Save games
 - [ ] Gamepads (SDL)
 - [ ] GBA, PS1 and NDS

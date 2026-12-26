@@ -7,13 +7,13 @@ A desktop retro console emulator built with C++ , QML and Libretro cores.
 - Qt 6 (online installer): MinGW 64-bit kit, Qt Multimedia, CMake and Ninja
 - [Just](https://github.com/casey/just) (optional)
 - Gambatte core:
-`Gambate_libretro.dll` (Windows x86_64), from the [libretro buildbot](https://buildbot.libretro.com/nightly/windows/x86_64/latest/)
+`gambatte_libretro.dll` (Windows x86_64), from the [libretro buildbot](https://buildbot.libretro.com/nightly/windows/x86_64/latest/)
 
 ## Build and Run
 
-The easiest way: open `CMakeLists.txt` in the Qt Creator and press Run.
+The easiest way: open `CMakeLists.txt` in Qt Creator and press Run.
 
-With `just`, fromthe "Qt (MinGW)" terminal in the Start Menu (CMake, Ninja and the compiler must be on the PATH):
+With `just`, from the "Qt (MinGW)" terminal in the Start Menu (CMake, Ninja and the compiler must be on the PATH):
 
 		just run
 

@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QPainter>
 #include <QSaveFile>
+#include <QStandardPaths>
 
 #include <cstring>
 
@@ -107,7 +108,14 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     m_gameLoaded = true;
 
     const QFileInfo info(file);
-    m_savePath = info.path() + "/" + info.completeBaseName() + ".srm";
+    const QString saves = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/saves";
+    if (!QDir().mkpath(saves))
+        return fail("Could not create the saves folder");
+    const QString name = info.completeBaseName() + ".srm";
+    m_savePath = saves + "/" + name;
+    // Bring over a save made by an older version, which left it next to the game
+    if (!QFile::exists(m_savePath))
+        QFile::copy(info.path() + "/" + name, m_savePath);
     loadSave();
     m_saveTimer.start(5000);
 

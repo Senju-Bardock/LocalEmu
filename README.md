@@ -30,7 +30,7 @@ With `just`, fromthe "Qt (MinGW)" terminal in the Start Menu (CMake, Ninja and t
 
 - [x] Load a core and show the game
 - [ ] Sound and synchronization
-- [ ] Save games
+- [x] Save games
 - [ ] Gamepads (SDL)
 - [ ] GBA, PS1 and NDS
 - [ ] Game Library

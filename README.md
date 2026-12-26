@@ -28,12 +28,16 @@ With `just`, from the "Qt (MinGW)" terminal in the Start Menu (CMake, Ninja and 
 
 The first build downloads SDL3, so it needs internet and takes longer.
 
+Controls can be changed in **Input settings**. They are stored in
+`%APPDATA%\LocalEmu` (`inputs.json`, plus named profiles in `profiles/`).
+
 ## Roadmap
 
 - [x] Load a core and show the game
 - [x] Sound and synchronization
 - [x] Save games
 - [x] Gamepads (SDL)
+- [x] Configurable controls
 - [ ] GBA, PS1 and NDS
 - [ ] Game Library
 

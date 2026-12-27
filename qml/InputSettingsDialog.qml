@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
 // Buttons use Qt.NoFocus so that Enter, Space or the arrows can be assigned
@@ -9,6 +10,21 @@ Popup {
     property string currentCore
     property bool gamepadTab: false
     property string message
+
+    // Puts the ticked profiles in an array
+    function tickedProfiles() {
+        const names = []
+        for (let i = 0; i < deleteModel.count; ++i) {
+            if (deleteModel.get(i).ticked)
+                names.push(deleteModel.get(i).name)
+        }
+        return names
+    }
+
+    function tickAll(ticked) {
+        for (let i = 0; i < deleteModel.count; ++i)
+            deleteModel.setProperty(i, "ticked", ticked)
+    }
 
     anchors.centerIn: Overlay.overlay
     width: 520
@@ -93,6 +109,16 @@ Popup {
                     loadDialog.open()
                 }
             }
+            Button {
+                text: "Delete inputs"; focusPolicy: Qt.NoFocus
+                onClicked: {
+                    dialog.input.cancelCapture()
+                    deleteModel.clear()
+                    for (const name of dialog.input.profiles())
+                        deleteModel.append({ name: name, ticked: false })
+                    deleteDialog.open()
+                }
+            }
         }
 
         RowLayout {
@@ -130,7 +156,73 @@ Popup {
                     : "Could not save it. Use a name without \\ / : * ? \" < > | or dots."
         onClosed: dialog.contentItem.forceActiveFocus()
         // As the content item, the field always fits inside the box
-        contentItem: TextField { id: profileName; onAccepted: nameDialog.accept() }
+        // The Windows style draws this field with loose corners, so we use
+        // the Basic one and draw our own closed box
+        contentItem: Basic.TextField {
+            id: profileName
+            color: palette.text
+            onAccepted: nameDialog.accept()
+            background: Rectangle {
+                implicitHeight: 30
+                color: profileName.palette.base
+                border.color: profileName.activeFocus ? profileName.palette.highlight
+                                                      : profileName.palette.mid
+            }
+        }
+    }
+
+    ListModel { id: deleteModel }
+
+    Dialog {
+        id: deleteDialog
+        anchors.centerIn: parent
+        modal: true
+        width: 360
+        onClosed: dialog.contentItem.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            RowLayout {
+                Label { text: "Delete inputs"; font.bold: true; Layout.fillWidth: true }
+                Button { text: "Select all"; focusPolicy: Qt.NoFocus; onClicked: dialog.tickAll(true) }
+                Button { text: "Remove all"; focusPolicy: Qt.NoFocus; onClicked: dialog.tickAll(false) }
+            }
+
+            Label { visible: deleteModel.count === 0; text: "No saved profiles yet" }
+
+            ListView {
+                id: deleteList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 220)   // scrolls if longer
+                clip: true
+                model: deleteModel
+                ScrollBar.vertical: ScrollBar {}
+                delegate: CheckBox {
+                    required property int index
+                    required property string name
+                    required property bool ticked
+                    text: name
+                    checked: ticked
+                    focusPolicy: Qt.NoFocus
+                    onToggled: deleteModel.setProperty(index, "ticked", checked)
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button {
+                    text: "Accept"; focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        const names = dialog.tickedProfiles()
+                        if (names.length > 0)
+                            dialog.message = dialog.input.deleteProfiles(names)
+                                    ? "Profiles deleted: " + names.length
+                                    : "Some profiles could not be deleted"
+                        deleteDialog.close()
+                    }
+                }
+                Button { text: "Cancel"; focusPolicy: Qt.NoFocus; onClicked: deleteDialog.close() }
+            }
+        }
     }
 
     Dialog {

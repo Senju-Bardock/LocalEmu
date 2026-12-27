@@ -122,13 +122,15 @@ Popup {
         anchors.centerIn: parent
         modal: true
         title: "Profile name"
+        width: 320
         standardButtons: Dialog.Ok | Dialog.Cancel
         onOpened: profileName.forceActiveFocus()
         onAccepted: dialog.message = dialog.input.saveProfile(profileName.text)
                     ? "Profile saved: " + profileName.text.trim()
                     : "Could not save it. Use a name without \\ / : * ? \" < > | or dots."
         onClosed: dialog.contentItem.forceActiveFocus()
-        TextField { id: profileName; width: 260; onAccepted: nameDialog.accept() }
+        // As the content item, the field always fits inside the box
+        contentItem: TextField { id: profileName; onAccepted: nameDialog.accept() }
     }
 
     Dialog {

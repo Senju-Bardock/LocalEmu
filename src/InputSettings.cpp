@@ -306,6 +306,18 @@ bool InputSettings::loadProfile(const QString &name)
     return true;
 }
 
+bool InputSettings::deleteProfiles(const QStringList &names)
+{
+    const QStringList existing = profiles();
+    bool ok = true;
+    for (const QString &name : names) {
+        // Only delete names we listed ourselves, never an arbitrary path
+        if (!existing.contains(name) || !QFile::remove(profileDirectory() + "/" + name + ".json"))
+            ok = false;
+    }
+    return ok;
+}
+
 bool InputSettings::usesKey(int key) const
 {
     for (const Binding &binding : m_active) {

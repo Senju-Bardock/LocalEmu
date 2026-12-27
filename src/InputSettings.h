@@ -37,6 +37,7 @@ public:
     Q_INVOKABLE QStringList profiles() const;
     Q_INVOKABLE bool saveProfile(const QString &name);
     Q_INVOKABLE bool loadProfile(const QString &name);
+    Q_INVOKABLE bool deleteProfiles(const QStringList &names);
 
     QVariantList rows() const;
     int capturingRow() const { return m_capturingRow; }

@@ -11,6 +11,27 @@ Popup {
     property bool gamepadTab: false
     property string message
 
+    // A two-state button: filled when selected, plain when not
+    component TabChoice: Basic.Button {
+        id: choice
+        property bool selected: false
+        focusPolicy: Qt.NoFocus
+        background: Rectangle {
+            implicitWidth: 90
+            implicitHeight: 30
+            radius: 4
+            color: choice.selected ? choice.palette.highlight
+                 : choice.hovered ? choice.palette.midlight : choice.palette.button
+            border.color: choice.selected ? choice.palette.highlight : choice.palette.mid
+        }
+        contentItem: Label {
+            text: choice.text
+            color: choice.selected ? choice.palette.highlightedText : choice.palette.buttonText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
     // Puts the ticked profiles in an array
     function tickedProfiles() {
         const names = []
@@ -65,12 +86,12 @@ Popup {
 
         RowLayout {
             visible: coreBox.currentIndex >= 0
-            Button {
-                text: "Keyboard"; focusPolicy: Qt.NoFocus; highlighted: !dialog.gamepadTab
+            TabChoice {
+                text: "Keyboard"; selected: !dialog.gamepadTab
                 onClicked: { dialog.input.cancelCapture(); dialog.gamepadTab = false }
             }
-            Button {
-                text: "Gamepad"; focusPolicy: Qt.NoFocus; highlighted: dialog.gamepadTab
+            TabChoice {
+                text: "Gamepad"; selected: dialog.gamepadTab
                 onClicked: { dialog.input.cancelCapture(); dialog.gamepadTab = true }
             }
         }
@@ -149,7 +170,10 @@ Popup {
         modal: true
         title: "Profile name"
         width: 320
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        footer: DialogButtonBox {
+            Button { text: "Accept"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button { text: "Cancel"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        }
         onOpened: profileName.forceActiveFocus()
         onAccepted: dialog.message = dialog.input.saveProfile(profileName.text)
                     ? "Profile saved: " + profileName.text.trim()
@@ -230,7 +254,9 @@ Popup {
         anchors.centerIn: parent
         modal: true
         title: "Load inputs"
-        standardButtons: Dialog.Cancel
+        footer: DialogButtonBox {
+            Button { text: "Cancel"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        }
         onClosed: dialog.contentItem.forceActiveFocus()
         ColumnLayout {
             Label { visible: profileList.count === 0; text: "No saved profiles yet" }

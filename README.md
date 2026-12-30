@@ -33,6 +33,11 @@ The first build downloads SDL3, so it needs internet and takes longer.
 Controls can be changed in **Input settings**. They are stored in
 `%APPDATA%\LocalEmu` (`inputs.json`, plus named profiles in `profiles/`).
 
+## Saves
+
+Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
+`GameBoy`, `GameBoy Color` and `GameBoy Advance`.
+
 ## Roadmap
 
 - [x] Load a core and show the game

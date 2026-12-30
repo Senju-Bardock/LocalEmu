@@ -16,6 +16,18 @@
 
 EmulatorView *EmulatorView::s_instance = nullptr;
 
+static QString consoleFolder(const QString &extension)
+{
+    const QString suffix = extension.toLower();
+    if (suffix == "gb")
+        return "GameBoy";
+    if (suffix == "gbc")
+        return "GameBoy Color";
+    if (suffix == "gba")
+        return "GameBoy Advance";
+    return "Other";
+}
+
 EmulatorView::EmulatorView(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     s_instance = this;
@@ -115,13 +127,16 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     m_gameLoaded = true;
 
     const QFileInfo info(file);
+    // One folder per console, chosen by the game's extension (not by the core,
+    // because Gambatte runs both Game Boy and Game Boy Color)
     const QString saves = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/saves";
-    if (!QDir().mkpath(saves))
+    const QString folder = saves + "/" + consoleFolder(info.suffix());
+    if (!QDir().mkpath(folder))
         return fail("Could not create the saves folder");
     const QString name = info.completeBaseName() + ".srm";
-    m_savePath = saves + "/" + name;
-    // Bring over a save made by an older version, which left it next to the game
-    if (!QFile::exists(m_savePath))
+    m_savePath = folder + "/" + name;
+    // Bring over saves made by older versions of the app
+    if (!QFile::exists(m_savePath) && !QFile::rename(saves + "/" + name, m_savePath))
         QFile::copy(info.path() + "/" + name, m_savePath);
     loadSave();
     m_saveTimer.start(5000);

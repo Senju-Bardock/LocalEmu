@@ -57,7 +57,7 @@ ApplicationWindow {
     FileDialog {
         id: romDialog
         title: "Game"
-        nameFilters: ["Game Boy (*.gb *.gbc)", "All files (*)"]
+        nameFilters: ["Game Boy games (*.gb *.gbc *.gba)", "All files (*)"]
         onAccepted: { window.rom = selectedFile; window.start() }
     }
 }

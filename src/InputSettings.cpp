@@ -49,10 +49,14 @@ std::vector<Button> buttonsFor(const QString &core)
 {
     std::vector<Button> result;
     for (const Button &button : allButtons()) {
-        const bool extra = button.id == RETRO_DEVICE_ID_JOYPAD_X || button.id == RETRO_DEVICE_ID_JOYPAD_Y
-                        || button.id == RETRO_DEVICE_ID_JOYPAD_L || button.id == RETRO_DEVICE_ID_JOYPAD_R;
-        if (core != "gambatte" || !extra)
-            result.push_back(button);
+        const bool xy = button.id == RETRO_DEVICE_ID_JOYPAD_X || button.id == RETRO_DEVICE_ID_JOYPAD_Y;
+        const bool lr = button.id == RETRO_DEVICE_ID_JOYPAD_L || button.id == RETRO_DEVICE_ID_JOYPAD_R;
+        // Game Boy has neither, Game Boy Advance only has L and R
+        if (core == "gambatte" && (xy || lr))
+            continue;
+        if (core == "mgba" && xy)
+            continue;
+        result.push_back(button);
     }
     return result;
 }
@@ -121,8 +125,9 @@ QVariantList InputSettings::cores(const QString &currentCore) const
     auto entry = [](const QString &id, const QString &name) {
         return QVariantMap{{"id", id}, {"name", name}};
     };
-    QVariantList list{entry("gambatte", "Game Boy / Color (Gambatte)")};
-    if (!currentCore.isEmpty() && currentCore != "gambatte")
+    QVariantList list{entry("gambatte", "Game Boy / Color (Gambatte)"),
+                      entry("mgba", "Game Boy Advance (mGBA)")};
+    if (!currentCore.isEmpty() && currentCore != "gambatte" && currentCore != "mgba")
         list.append(entry(currentCore, currentCore));
     return list;
 }

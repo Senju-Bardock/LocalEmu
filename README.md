@@ -9,6 +9,8 @@ A desktop retro console emulator built with C++ , QML and Libretro cores.
 - Gambatte core:
 `gambatte_libretro.dll` (Windows x86_64), from the [libretro buildbot](https://buildbot.libretro.com/nightly/windows/x86_64/latest/)
 
+- mGBA core, for GBA: `mgba_libretro.dll`, from the same place
+
 ## Build and Run
 
 The easiest way: open `CMakeLists.txt` in Qt Creator and press Run.
@@ -38,7 +40,8 @@ Controls can be changed in **Input settings**. They are stored in
 - [x] Save games
 - [x] Gamepads (SDL)
 - [x] Configurable controls
-- [ ] GBA, PS1 and NDS
+- [x] GBA
+- [ ] PS1 and NDS
 - [ ] Game Library
 
 `third_party/libretro.h` comes from libretro-common (MIT license).

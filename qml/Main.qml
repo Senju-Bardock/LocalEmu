@@ -19,12 +19,12 @@ ApplicationWindow {
     // Picks the core from the game's extension and starts it
     function play(game) {
         let gameCore = library.coreFor(game)
-        const known = /\.(gb|gbc|gba)$/i.test(game.toString())
+        const known = /\.(gb|gbc|gba|nds)$/i.test(game.toString())
         if (gameCore.toString() === "" && !known)
             gameCore = core
         if (gameCore.toString() === "") {
             message = "Pick the core for this console once with \"Choose core\" "
-                    + "(Gambatte for GB and GBC, mGBA for GBA)."
+                    + "(Gambatte for GB and GBC, mGBA for GBA, melonDS DS for DS)."
             showLibrary = true
             return
         }
@@ -101,7 +101,7 @@ ApplicationWindow {
     FileDialog {
         id: romDialog
         title: "Game"
-        nameFilters: ["Game Boy games (*.gb *.gbc *.gba)", "All files (*)"]
+        nameFilters: ["Games (*.gb *.gbc *.gba *.nds)", "All files (*)"]
         onAccepted: window.play(selectedFile)
     }
 }

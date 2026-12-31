@@ -25,10 +25,11 @@ qt_add_qml_module(localemu
 	URI LocalEmu
 	VERSION 1.0
 	RESOURCE_PREFIX /
-	QML_FILES qml/Main.qml qml/InputSettingsDialog.qml
+	QML_FILES qml/Main.qml qml/InputSettingsDialog.qml qml/LibraryView.qml
 	SOURCES src/EmulatorView.h src/EmulatorView.cpp
             src/Gamepad.h src/Gamepad.cpp
             src/InputSettings.h src/InputSettings.cpp
+            src/Library.h src/Library.cpp
 )
 
 target_include_directories(localemu PRIVATE src third_party)

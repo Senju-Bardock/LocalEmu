@@ -4,6 +4,7 @@
 #include <QByteArray>
 #include <QImage>
 #include <QLibrary>
+#include <QPoint>
 #include <QQuickPaintedItem>
 #include <QSet>
 #include <QTimer>
@@ -46,6 +47,10 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void keyReleaseEvent(QKeyEvent *event) override;
     void focusOutEvent(QFocusEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseUngrabEvent() override;
 
 private:
     // Callbacks invoked by the core
@@ -57,6 +62,8 @@ private:
     static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id);
 
     bool fail(const QString &message);
+    QRectF frameRect() const;              // where the game is drawn inside the item
+    void movePointer(const QPointF &position);
     void loadSave();
     void writeSave();
     void startAudio(double sampleRate);
@@ -84,6 +91,8 @@ private:
     QImage m_frame;
     QImage::Format m_format = QImage::Format_RGB555;
     QSet<int> m_keys;           // keys being held
+    QPoint m_pointer;           // touch position, in libretro units
+    bool m_touching = false;    // left mouse button held on the game
     Gamepad m_gamepad;
     InputSettings m_input{m_gamepad};
     QString m_coreId;           // "gambatte" for gambatte_libretro.dll

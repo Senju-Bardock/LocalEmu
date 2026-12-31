@@ -51,7 +51,7 @@ Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
 - [x] Gamepads (SDL)
 - [x] Configurable controls
 - [x] GBA
-- [ ] PS1 and NDS
+- [~] PS1 and NDS (for now, only NDS works)
 - [x] Game Library
 
 `third_party/libretro.h` comes from libretro-common (MIT license).

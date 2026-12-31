@@ -12,6 +12,8 @@
 #include <QPainter>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <cstdarg>
+#include <cstdio>
 
 #include <cstring>
 
@@ -346,6 +348,18 @@ void EmulatorView::mouseUngrabEvent()
     m_touching = false;
 }
 
+// cores send their messages here: only warnings and errors are printed
+
+static void coreLog(retro_log_level level, const char *format, ...)
+{
+    if (level < RETRO_LOG_WARN)
+        return;
+    va_list args;
+    va_start(args, format);
+    std::vfprintf(stderr, format, args);
+    va_end(args);
+}
+
 bool EmulatorView::environment(unsigned cmd, void *data)
 {
     switch (cmd) {
@@ -359,6 +373,9 @@ bool EmulatorView::environment(unsigned cmd, void *data)
         case RETRO_PIXEL_FORMAT_RGB565: s_instance->m_format = QImage::Format_RGB16; return true;
         default: return false;
         }
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        static_cast<retro_log_callback *>(data)->log = coreLog;
+        return true;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         *static_cast<const char **>(data) = s_instance->m_directory.constData();

@@ -11,6 +11,8 @@ A desktop retro console emulator built with C++ , QML and Libretro cores.
 
 - mGBA core, for GBA: `mgba_libretro.dll`, from the same place
 
+- melonDS, for NDS: `melondsds_libretro.dll`, from the same place
+
 ## Build and Run
 
 The easiest way: open `CMakeLists.txt` in Qt Creator and press Run.

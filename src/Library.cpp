@@ -25,6 +25,7 @@ const Console consoles[] = {
     {"gb", "GameBoy", "gambatte"},
     {"gbc", "GameBoy Color", "gambatte"},
     {"gba", "GameBoy Advance", "mgba"},
+    {"nds", "Nintendo DS", "melondsds"},
 };
 
 const Console *consoleFor(const QString &extension)

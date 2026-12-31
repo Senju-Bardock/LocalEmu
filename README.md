@@ -33,6 +33,11 @@ The first build downloads SDL3, so it needs internet and takes longer.
 Controls can be changed in **Input settings**. They are stored in
 `%APPDATA%\LocalEmu` (`inputs.json`, plus named profiles in `profiles/`).
 
+## Library
+
+Press **Add folder** to list your games and click one to play. Pick each core once with
+**Choose core**; it is remembered. A `.png` or `.jpg` with the same name as a game is its cover.
+
 ## Saves
 
 Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
@@ -47,6 +52,6 @@ Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
 - [x] Configurable controls
 - [x] GBA
 - [ ] PS1 and NDS
-- [ ] Game Library
+- [x] Game Library
 
 `third_party/libretro.h` comes from libretro-common (MIT license).

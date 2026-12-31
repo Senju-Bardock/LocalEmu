@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QMediaDevices>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -25,12 +26,15 @@ static QString consoleFolder(const QString &extension)
         return "GameBoy Color";
     if (suffix == "gba")
         return "GameBoy Advance";
+    if (suffix == "nds")
+        return "Nintendo DS";
     return "Other";
 }
 
 EmulatorView::EmulatorView(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     s_instance = this;
+    setAcceptedMouseButtons(Qt::LeftButton);   // the DS touch screen
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &EmulatorView::tick);
     // Autosave, in case the app is killed before closing normally
@@ -173,6 +177,7 @@ void EmulatorView::unload()
         m_core.unload();
     m_rom.clear();
     m_keys.clear();
+    m_touching = false;
     m_frame = QImage();
     update();
 }
@@ -181,6 +186,7 @@ void EmulatorView::unload()
 void EmulatorView::setPaused(bool paused)
 {
     m_keys.clear();
+    m_touching = false;
     if (!m_gameLoaded)
         return;
     if (paused)
@@ -289,12 +295,55 @@ void EmulatorView::paint(QPainter *painter)
     if (m_frame.isNull())
         return;
 
-    // Scale keeping the aspect ratio, with sharp pixels
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, false);   // sharp pixels
+    painter->drawImage(frameRect(), m_frame);
+}
+
+// The frame scaled to fit the item, keeping its aspect ratio, and centered
+QRectF EmulatorView::frameRect() const
+{
     const QSizeF size = QSizeF(m_frame.size()).scaled(boundingRect().size(), Qt::KeepAspectRatio);
-    const QRectF target((width() - size.width()) / 2, (height() - size.height()) / 2,
-                        size.width(), size.height());
-    painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
-    painter->drawImage(target, m_frame);
+    return QRectF((width() - size.width()) / 2, (height() - size.height()) / 2,
+                  size.width(), size.height());
+}
+
+// libretro measures the pointer over the whole frame, from -0x7fff to 0x7fff,
+// so the window size does not matter to the core
+void EmulatorView::movePointer(const QPointF &position)
+{
+    const QRectF frame = frameRect();
+    const double x = (position.x() - frame.x()) / frame.width();    // 0 to 1
+    const double y = (position.y() - frame.y()) / frame.height();
+    m_pointer = QPoint(qRound((qBound(0.0, x, 1.0) * 2 - 1) * 0x7fff),
+                       qRound((qBound(0.0, y, 1.0) * 2 - 1) * 0x7fff));
+}
+
+void EmulatorView::mousePressEvent(QMouseEvent *event)
+{
+    forceActiveFocus();
+    // A click on the black borders is not a touch
+    if (m_frame.isNull() || !frameRect().contains(event->position()))
+        return event->ignore();
+    movePointer(event->position());
+    m_touching = true;
+}
+
+// Only called while the button is held; dragging outside stays on the edge
+void EmulatorView::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_touching)
+        movePointer(event->position());
+}
+
+void EmulatorView::mouseReleaseEvent(QMouseEvent *)
+{
+    m_touching = false;
+}
+
+// Something else took the mouse, so the release will never arrive
+void EmulatorView::mouseUngrabEvent()
+{
+    m_touching = false;
 }
 
 bool EmulatorView::environment(unsigned cmd, void *data)
@@ -352,7 +401,18 @@ void EmulatorView::inputPoll()
 
 int16_t EmulatorView::inputState(unsigned port, unsigned device, unsigned, unsigned id)
 {
-    if (port != 0 || device != RETRO_DEVICE_JOYPAD)
+    if (port != 0)
+        return 0;
+    // The mouse plays the part of the stylus
+    if (device == RETRO_DEVICE_POINTER) {
+        switch (id) {
+        case RETRO_DEVICE_ID_POINTER_X: return s_instance->m_pointer.x();
+        case RETRO_DEVICE_ID_POINTER_Y: return s_instance->m_pointer.y();
+        case RETRO_DEVICE_ID_POINTER_PRESSED: return s_instance->m_touching ? 1 : 0;
+        default: return 0;
+        }
+    }
+    if (device != RETRO_DEVICE_JOYPAD)
         return 0;
     // Keyboard and gamepad work at the same time
     return s_instance->m_input.isPressed(id, s_instance->m_keys) ? 1 : 0;
@@ -376,4 +436,5 @@ void EmulatorView::keyReleaseEvent(QKeyEvent *event)
 void EmulatorView::focusOutEvent(QFocusEvent *)
 {
     m_keys.clear();
+    m_touching = false;
 }

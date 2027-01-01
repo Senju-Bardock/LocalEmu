@@ -11,7 +11,9 @@ A desktop retro console emulator built with C++ , QML and Libretro cores.
 
 - mGBA core, for GBA: `mgba_libretro.dll`, from the same place
 
-- melonDS, for NDS: `melondsds_libretro.dll`, from the same place
+- melonDS DS, for NDS: `melondsds_libretro.dll`, from the same place
+
+- PCSX ReARMed, for PS1: `pcsx_rearmed_libretro.dll`, from the same place
 
 ## Build and Run
 
@@ -29,10 +31,14 @@ With `just`, from the "Qt (MinGW)" terminal in the Start Menu (CMake, Ninja and 
 | X / Z | Circle / Cross | A / B | A / B |
 | Enter | Options | + | Start |
 | Backspace | Create | - | Select |
+| S / A | Triangle / Square | X / Y | X / Y |
+| Q / W | L1 / R1 | L / R | L / R |
+| E / R | L2 / R2 | ZL / ZR | L2 / R2 (PS1) |
+| D / F | L3 / R3 | Stick clicks | L3 / R3 (PS1) |
 
 The first build downloads SDL3, so it needs internet and takes longer.
 
-Controls can be changed in **Input settings**. They are stored in
+Controls can be changed in **Settings > Input settings**. They are stored in
 `%APPDATA%\LocalEmu` (`inputs.json`, plus named profiles in `profiles/`).
 
 ## Library
@@ -40,10 +46,26 @@ Controls can be changed in **Input settings**. They are stored in
 Press **Add folder** to list your games and click one to play. Pick each core once with
 **Choose core**; it is remembered. A `.png` or `.jpg` with the same name as a game is its cover.
 
+## PlayStation
+
+Open the `.cue`, `.chd`, `.pbp` or `.m3u` file of a game. A `.bin` is usually one track of the
+disc and is not listed in the library.
+
+A BIOS is optional but improves compatibility: copy your console's BIOS (for example
+`scph5501.bin`) to `%APPDATA%\LocalEmu\system`.
+
+The emulated pad is a DualShock. If a game does not switch the sticks on by itself, press
+**L1 + R1 + Select** to toggle analog mode.
+
+## Save states
+
+**Save state** and **Load state** keep one snapshot per game. **Settings > State settings**
+switches to files of your choice.
+
 ## Saves
 
 Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
-`GameBoy`, `GameBoy Color` and `GameBoy Advance`.
+`GameBoy`, `GameBoy Color`, `GameBoy Advance`, `Nintendo DS` and `PlayStation` (memory card).
 
 ## Roadmap
 
@@ -53,7 +75,9 @@ Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
 - [x] Gamepads (SDL)
 - [x] Configurable controls
 - [x] GBA
-- [~] PS1 and NDS (for now, only NDS works)
+- [x] NDS
+- [x] Save states
+- [ ] PS1 (in testing)
 - [x] Game Library
 
 `third_party/libretro.h` comes from libretro-common (MIT license).

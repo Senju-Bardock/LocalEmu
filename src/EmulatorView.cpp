@@ -211,7 +211,7 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     startAudio(av.timing.sample_rate);
     // With sound we check often and let the audio set the pace.
     // Without it, one frame per tick is the best we can do.
-    m_timer.start(m_audio ? 4 : qRound(1000.0 / fps));
+    m_timer.start(m_audio ? 1 : qRound(1000.0 / fps));   // 1 ms: never keep a late frame waiting
 
     setStatus(QString());
     emit gameLoadedChanged();

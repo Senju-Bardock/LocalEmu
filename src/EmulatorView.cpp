@@ -30,6 +30,12 @@ static QString settingsFile()
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/settings.ini";
 }
 
+// Where the user puts BIOS files
+static QString systemFolder()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/system";
+}
+
 static bool isPlayStation(const QString &suffix)
 {
     return QStringList{"cue", "chd", "pbp", "m3u", "iso", "img", "bin"}.contains(suffix);
@@ -54,6 +60,7 @@ static QString consoleFolder(const QString &extension)
 EmulatorView::EmulatorView(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     s_instance = this;
+    QDir().mkpath(systemFolder());   // ready from the first run, before any game
     setAcceptedMouseButtons(Qt::LeftButton);   // the DS touch screen
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &EmulatorView::tick);
@@ -123,9 +130,7 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
 
     m_directory = QDir::toNativeSeparators(QCoreApplication::applicationDirPath()).toUtf8();
     m_format = QImage::Format_RGB555;   // libretro's default format
-    const QString biosFolder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/system";
-    QDir().mkpath(biosFolder);
-    m_system = QDir::toNativeSeparators(biosFolder).toUtf8();
+    m_system = QDir::toNativeSeparators(systemFolder()).toUtf8();
 
     setEnvironment(environment);
     init();

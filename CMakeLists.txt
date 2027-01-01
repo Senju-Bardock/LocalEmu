@@ -25,7 +25,7 @@ qt_add_qml_module(localemu
 	URI LocalEmu
 	VERSION 1.0
 	RESOURCE_PREFIX /
-	QML_FILES qml/Main.qml qml/InputSettingsDialog.qml qml/LibraryView.qml
+	QML_FILES qml/Main.qml qml/InputSettingsDialog.qml qml/LibraryView.qml qml/StateSettingsDialog.qml
 	SOURCES src/EmulatorView.h src/EmulatorView.cpp
             src/Gamepad.h src/Gamepad.cpp
             src/InputSettings.h src/InputSettings.cpp

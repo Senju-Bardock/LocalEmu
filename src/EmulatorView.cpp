@@ -30,6 +30,11 @@ static QString settingsFile()
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/settings.ini";
 }
 
+static bool isPlayStation(const QString &suffix)
+{
+    return QStringList{"cue", "chd", "pbp", "m3u", "iso", "img", "bin"}.contains(suffix);
+}
+
 static QString consoleFolder(const QString &extension)
 {
     const QString suffix = extension.toLower();
@@ -41,6 +46,8 @@ static QString consoleFolder(const QString &extension)
         return "GameBoy Advance";
     if (suffix == "nds")
         return "Nintendo DS";
+    if (isPlayStation(suffix))
+        return "PlayStation";
     return "Other";
 }
 
@@ -86,6 +93,7 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     void (*systemInfo)(retro_system_info *) = nullptr;
     void (*avInfo)(retro_system_av_info *) = nullptr;
     bool (*loadGame)(const retro_game_info *) = nullptr;
+    void (*setDevice)(unsigned, unsigned) = nullptr;
 
     resolve(setEnvironment, "retro_set_environment");
     resolve(setVideo, "retro_set_video_refresh");
@@ -97,6 +105,7 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     resolve(systemInfo, "retro_get_system_info");
     resolve(avInfo, "retro_get_system_av_info");
     resolve(loadGame, "retro_load_game");
+    resolve(setDevice, "retro_set_controller_port_device");
     resolve(m_run, "retro_run");
     resolve(m_unloadGame, "retro_unload_game");
     resolve(m_deinit, "retro_deinit");
@@ -114,6 +123,9 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
 
     m_directory = QDir::toNativeSeparators(QCoreApplication::applicationDirPath()).toUtf8();
     m_format = QImage::Format_RGB555;   // libretro's default format
+    const QString biosFolder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/system";
+    QDir().mkpath(biosFolder);
+    m_system = QDir::toNativeSeparators(biosFolder).toUtf8();
 
     setEnvironment(environment);
     init();
@@ -145,6 +157,12 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     if (!loadGame(&game))
         return fail("The core could not load that game");
     m_gameLoaded = true;
+
+    // PlayStation: plug in a DualShock, and show the picture as a 4:3 TV would
+    const bool ps1 = m_coreId == "pcsx_rearmed";
+    if (ps1)
+        setDevice(0, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1));
+    m_aspect = ps1 ? 4.0 / 3.0 : 0;
 
     const QFileInfo info(file);
     // One folder per console, chosen by the game's extension (not by the core,
@@ -417,7 +435,8 @@ void EmulatorView::paint(QPainter *painter)
 // The frame scaled to fit the item, keeping its aspect ratio, and centered
 QRectF EmulatorView::frameRect() const
 {
-    const QSizeF size = QSizeF(m_frame.size()).scaled(boundingRect().size(), Qt::KeepAspectRatio);
+    const QSizeF shape = m_aspect > 0 ? QSizeF(m_aspect, 1) : QSizeF(m_frame.size());
+    const QSizeF size = shape.scaled(boundingRect().size(), Qt::KeepAspectRatio);
     return QRectF((width() - size.width()) / 2, (height() - size.height()) / 2,
                   size.width(), size.height());
 }
@@ -490,6 +509,26 @@ bool EmulatorView::environment(unsigned cmd, void *data)
         static_cast<retro_log_callback *>(data)->log = coreLog;
         return true;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+        *static_cast<const char **>(data) = s_instance->m_system.constData();
+        return true;
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+        // Core options: we set three, every other keeps the core's default
+        auto *variable = static_cast<retro_variable *>(data);
+        if (std::strcmp(variable->key, "pcsx_rearmed_analog_combo") == 0) {
+            variable->value = "l1+r1+select";   // the DualShock's "Analog" button
+            return true;
+        }
+        if (std::strcmp(variable->key, "pcsx_rearmed_memcard1") == 0) {
+            variable->value = "libretro";   // we write the memory card to the .srm
+            return true;
+        }
+        if (std::strcmp(variable->key, "pcsx_rearmed_memcard2") == 0) {
+            variable->value = "disabled";
+            return true;
+        }
+        variable->value = nullptr;
+        return false;
+    }
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         *static_cast<const char **>(data) = s_instance->m_directory.constData();
         return true;
@@ -529,7 +568,7 @@ void EmulatorView::inputPoll()
     s_instance->m_gamepad.poll();
 }
 
-int16_t EmulatorView::inputState(unsigned port, unsigned device, unsigned, unsigned id)
+int16_t EmulatorView::inputState(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     if (port != 0)
         return 0;
@@ -541,6 +580,13 @@ int16_t EmulatorView::inputState(unsigned port, unsigned device, unsigned, unsig
         case RETRO_DEVICE_ID_POINTER_PRESSED: return s_instance->m_touching ? 1 : 0;
         default: return 0;
         }
+    }
+    if (device == RETRO_DEVICE_ANALOG && index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT) {
+        const bool right = index == RETRO_DEVICE_INDEX_ANALOG_RIGHT;
+        const bool vertical = id == RETRO_DEVICE_ID_ANALOG_Y;
+        const SDL_GamepadAxis axis = right ? (vertical ? SDL_GAMEPAD_AXIS_RIGHTY : SDL_GAMEPAD_AXIS_RIGHTX)
+                                           : (vertical ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_LEFTX);
+        return s_instance->m_gamepad.stick(axis);
     }
     if (device != RETRO_DEVICE_JOYPAD)
         return 0;

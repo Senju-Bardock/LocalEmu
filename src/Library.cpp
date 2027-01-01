@@ -53,13 +53,20 @@ const Console *consoleFor(const QString &extension)
 // Used instead of the table entry when a disc turns out to be a PS2 game
 const Console playStation2 = {"", "PlayStation 2", "pcsx2"};
 
-// A PS2 disc has a SYSTEM.CNF file with a "BOOT2" line; a PS1 disc says "BOOT".
-// Discs use the ISO 9660 file system: sector 16 says where the root folder is.
-bool isPs2Image(const QString &path)
+enum class Disc { Ps1, Ps2, Other };
+
+// A CD holds less than this, so anything bigger is a DVD: a PS2 game
+constexpr qint64 largestCd = 900'000'000;
+
+// Discs use the ISO 9660 file system. PlayStation ones are signed "PLAYSTATION",
+// and their SYSTEM.CNF file says "BOOT2" on PS2 and "BOOT" on PS1.
+Disc readDisc(const QString &path)
 {
     QFile disc(path);
-    if (!disc.open(QIODevice::ReadOnly))
-        return false;
+    const bool opened = disc.open(QIODevice::ReadOnly);
+    const Disc bySize = opened && disc.size() > largestCd ? Disc::Ps2 : Disc::Ps1;
+    if (!opened)
+        return bySize;
 
     // Bytes per sector and where the data starts: .iso, then the two raw .bin kinds
     const struct { int size, offset; } layouts[] = {{2048, 0}, {2352, 24}, {2352, 16}};
@@ -69,6 +76,7 @@ bool isPs2Image(const QString &path)
                 return QByteArray();
             return disc.read(2048);
         };
+        // Sector 16 describes the disc and says where the root folder is
         const QByteArray volume = sector(16);
         if (volume.size() < 2048 || volume.mid(1, 5) != "CD001")
             continue;
@@ -80,26 +88,45 @@ bool isPs2Image(const QString &path)
             const QByteArray folder = sector(root + i);
             // Each entry starts with its own length; 0 means no more in this sector
             for (int at = 0; at + 33 < folder.size() && folder[at] != 0; at += uchar(folder[at])) {
-                if (folder.mid(at + 33, uchar(folder[at + 32])).startsWith("SYSTEM.CNF"))
-                    return sector(qFromLittleEndian<quint32>(folder.constData() + at + 2)).contains("BOOT2");
+                if (!folder.mid(at + 33, uchar(folder[at + 32])).toUpper().startsWith("SYSTEM.CNF"))
+                    continue;
+                const QByteArray boot = sector(qFromLittleEndian<quint32>(folder.constData() + at + 2));
+                return boot.toUpper().contains("BOOT2") ? Disc::Ps2 : bySize;
             }
         }
-        return false;
+        // Some early PS1 games have no SYSTEM.CNF, but they are still signed
+        return volume.mid(8, 11) == "PLAYSTATION" ? bySize : Disc::Other;
     }
-    return false;
+    return bySize;   // a format we cannot read
 }
 
-bool isPs2Game(const QFileInfo &game)
+// A .chd is compressed, but its header tells how big the disc inside is
+Disc readChd(const QFileInfo &game)
+{
+    QFile file(game.filePath());
+    if (file.open(QIODevice::ReadOnly)) {
+        const QByteArray header = file.read(40);
+        if (header.size() == 40 && header.startsWith("MComprHD")
+            && qFromBigEndian<quint32>(header.constData() + 12) == 5   // CHD version
+            && qFromBigEndian<quint64>(header.constData() + 32) > quint64(largestCd))
+            return Disc::Ps2;
+    }
+    // A PS2 game on a CD is as small as a PS1 one: go by the folder's name
+    const QString folder = game.path().toLower();
+    return folder.contains("ps2") || folder.contains("playstation 2") ? Disc::Ps2 : Disc::Ps1;
+}
+
+Disc discKind(const QFileInfo &game)
 {
     const QString suffix = game.suffix().toLower();
     if (suffix == "iso" || suffix == "img" || suffix == "bin")
-        return isPs2Image(game.filePath());
+        return readDisc(game.filePath());
+    if (suffix == "chd")
+        return readChd(game);
 
     // A .cue or .m3u is a text file that names the real disc files
-    if (suffix == "cue" || suffix == "m3u") {
-        QFile list(game.filePath());
-        if (!list.open(QIODevice::ReadOnly | QIODevice::Text))
-            return false;
+    QFile list(game.filePath());
+    if ((suffix == "cue" || suffix == "m3u") && list.open(QIODevice::ReadOnly | QIODevice::Text)) {
         while (!list.atEnd()) {
             QString line = QString::fromUtf8(list.readLine()).trimmed();
             if (suffix == "cue") {
@@ -111,22 +138,26 @@ bool isPs2Game(const QFileInfo &game)
             }
             const QFileInfo disc(game.dir(), line);
             // Only follow to another kind of file, so a list cannot loop
-            return disc.suffix().toLower() != suffix && isPs2Game(disc);
+            if (disc.suffix().toLower() != suffix)
+                return discKind(disc);
+            break;
         }
-        return false;
     }
-
-    // A .chd is compressed and cannot be read here: go by the folder's name
-    const QString folder = game.path().toLower();
-    return suffix == "chd" && (folder.contains("ps2") || folder.contains("playstation 2"));
+    return Disc::Ps1;
 }
 
+// Null when the file is not a game of any console we know
 const Console *consoleForGame(const QFileInfo &game)
 {
     const Console *console = consoleFor(game.suffix());
-    if (console && QString(console->core) == "pcsx_rearmed" && isPs2Game(game))
-        return &playStation2;
-    return console;
+    if (!console || QString(console->core) != "pcsx_rearmed")
+        return console;
+    switch (discKind(game)) {
+    case Disc::Ps1: return console;
+    case Disc::Ps2: return &playStation2;
+    case Disc::Other: break;
+    }
+    return nullptr;
 }
 
 QString settingsPath()
@@ -194,9 +225,12 @@ void Library::refresh()
             if (seen.contains(file.canonicalFilePath()))
                 continue;
             seen.insert(file.canonicalFilePath());
+            const Console *console = consoleForGame(file);
+            if (!console)   // an .iso of something else, such as a Linux installer
+                continue;
             m_games.append(QVariantMap{
                 {"title", file.completeBaseName().replace('_', ' ')},
-                {"console", consoleForGame(file)->name},
+                {"console", console->name},
                 {"path", QUrl::fromLocalFile(file.filePath())},
                 {"cover", coverFor(file)},
             });

@@ -10,6 +10,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
+#include <algorithm>
 #include <vector>
 
 #include "Gamepad.h"
@@ -38,6 +39,10 @@ const std::vector<Button> &allButtons()
         {"Y", RETRO_DEVICE_ID_JOYPAD_Y, Qt::Key_A, {"b:x"}},
         {"L", RETRO_DEVICE_ID_JOYPAD_L, Qt::Key_Q, {"b:leftshoulder"}},
         {"R", RETRO_DEVICE_ID_JOYPAD_R, Qt::Key_W, {"b:rightshoulder"}},
+        {"L2", RETRO_DEVICE_ID_JOYPAD_L2, Qt::Key_E, {"a:lefttrigger:+"}},
+        {"R2", RETRO_DEVICE_ID_JOYPAD_R2, Qt::Key_R, {"a:righttrigger:+"}},
+        {"L3", RETRO_DEVICE_ID_JOYPAD_L3, Qt::Key_D, {"b:leftstick"}},
+        {"R3", RETRO_DEVICE_ID_JOYPAD_R3, Qt::Key_F, {"b:rightstick"}},
         {"Select", RETRO_DEVICE_ID_JOYPAD_SELECT, Qt::Key_Backspace, {"b:back"}},
         {"Start", RETRO_DEVICE_ID_JOYPAD_START, Qt::Key_Return, {"b:start"}},
     };
@@ -51,6 +56,11 @@ std::vector<Button> buttonsFor(const QString &core)
     for (const Button &button : allButtons()) {
         const bool xy = button.id == RETRO_DEVICE_ID_JOYPAD_X || button.id == RETRO_DEVICE_ID_JOYPAD_Y;
         const bool lr = button.id == RETRO_DEVICE_ID_JOYPAD_L || button.id == RETRO_DEVICE_ID_JOYPAD_R;
+        const bool extra = button.id == RETRO_DEVICE_ID_JOYPAD_L2 || button.id == RETRO_DEVICE_ID_JOYPAD_R2
+                        || button.id == RETRO_DEVICE_ID_JOYPAD_L3 || button.id == RETRO_DEVICE_ID_JOYPAD_R3;
+        // Only the PlayStation pad has a second pair of triggers and clickable sticks
+        if (core != "pcsx_rearmed" && extra)
+            continue;
         // Game Boy has neither, Game Boy Advance only has L and R
         if (core == "gambatte" && (xy || lr))
             continue;
@@ -126,30 +136,41 @@ QVariantList InputSettings::cores(const QString &currentCore) const
         return QVariantMap{{"id", id}, {"name", name}};
     };
     QVariantList list{entry("gambatte", "Game Boy / Color (Gambatte)"),
-                      entry("mgba", "Game Boy Advance (mGBA)")};
-    if (!currentCore.isEmpty() && currentCore != "gambatte" && currentCore != "mgba")
+                      entry("mgba", "Game Boy Advance (mGBA)"),
+                      entry("melondsds", "Nintendo DS (melonDS DS)"),
+                      entry("pcsx_rearmed", "PlayStation (PCSX ReARMed)")};
+    const bool listed = std::any_of(list.cbegin(), list.cend(), [&](const QVariant &item) {
+        return item.toMap()["id"] == currentCore;
+    });
+    if (!currentCore.isEmpty() && !listed)
         list.append(entry(currentCore, currentCore));
     return list;
 }
 
-InputSettings::Bindings InputSettings::defaults()
+// A console's buttons that it does not have stay unassigned
+InputSettings::Bindings InputSettings::defaults(const QString &core)
 {
     Bindings bindings;
-    for (const Button &button : allButtons()) {
+    for (const Button &button : buttonsFor(core)) {
         bindings[button.id].key = button.key;
-        for (const char *input : button.pad)
+        for (const char *input : button.pad) {
+            // On PlayStation the left stick is analog, not a second d-pad
+            if (core == "pcsx_rearmed" && QString(input).startsWith("a:left")
+                && !QString(input).startsWith("a:lefttrigger"))
+                continue;
             bindings[button.id].pad.append(input);
+        }
     }
     return bindings;
 }
 
 // Anything missing in the file keeps its default value
-InputSettings::Bindings InputSettings::fromJson(const QJsonObject &object)
+InputSettings::Bindings InputSettings::fromJson(const QJsonObject &object, const QString &core)
 {
-    Bindings bindings = defaults();
+    Bindings bindings = defaults(core);
     const QJsonObject keys = object["keyboard"].toObject();
     const QJsonObject pads = object["gamepad"].toObject();
-    for (const Button &button : allButtons()) {
+    for (const Button &button : buttonsFor(core)) {
         if (keys.contains(button.name))
             bindings[button.id].key = keys[button.name].toInt();
         if (pads.contains(button.name)) {
@@ -175,14 +196,14 @@ void InputSettings::edit(const QString &core)
 {
     cancelCapture();
     m_editCore = core;
-    m_draft = fromJson(readJson(dataDirectory() + "/inputs.json")[core].toObject());
+    m_draft = fromJson(readJson(dataDirectory() + "/inputs.json")[core].toObject(), core);
     emit changed();
 }
 
 void InputSettings::activate(const QString &core)
 {
     m_activeCore = core;
-    m_active = fromJson(readJson(dataDirectory() + "/inputs.json")[core].toObject());
+    m_active = fromJson(readJson(dataDirectory() + "/inputs.json")[core].toObject(), core);
 }
 
 QVariantList InputSettings::rows() const
@@ -259,7 +280,7 @@ void InputSettings::pollCapture()
 void InputSettings::restoreDefaults()
 {
     cancelCapture();
-    m_draft = defaults();
+    m_draft = defaults(m_editCore);
     emit changed();
 }
 
@@ -306,7 +327,7 @@ bool InputSettings::loadProfile(const QString &name)
     if (object.isEmpty())
         return false;
     cancelCapture();
-    m_draft = fromJson(object);
+    m_draft = fromJson(object, m_editCore);
     emit changed();
     return true;
 }

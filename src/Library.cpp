@@ -19,6 +19,7 @@ struct Console {
     const char *extension;
     const char *name;
     const char *core;
+    bool listed = true;   // false: can be opened, but is not shown in the library
 };
 
 const Console consoles[] = {
@@ -26,6 +27,14 @@ const Console consoles[] = {
     {"gbc", "GameBoy Color", "gambatte"},
     {"gba", "GameBoy Advance", "mgba"},
     {"nds", "Nintendo DS", "melondsds"},
+    // A .bin is usually one track of a disc: the .cue is what you open
+    {"cue", "PlayStation", "pcsx_rearmed"},
+    {"chd", "PlayStation", "pcsx_rearmed"},
+    {"pbp", "PlayStation", "pcsx_rearmed"},
+    {"m3u", "PlayStation", "pcsx_rearmed"},
+    {"iso", "PlayStation", "pcsx_rearmed", false},
+    {"img", "PlayStation", "pcsx_rearmed", false},
+    {"bin", "PlayStation", "pcsx_rearmed", false},
 };
 
 const Console *consoleFor(const QString &extension)
@@ -89,8 +98,10 @@ void Library::refresh()
 {
     m_games.clear();
     QStringList filters;
-    for (const Console &console : consoles)
-        filters.append(QString("*.") + console.extension);
+    for (const Console &console : consoles) {
+        if (console.listed)
+            filters.append(QString("*.") + console.extension);
+    }
 
     QSet<QString> seen;   // one folder may be inside another
     for (const QString &folder : m_folders) {

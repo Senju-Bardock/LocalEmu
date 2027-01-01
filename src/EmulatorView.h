@@ -25,6 +25,10 @@ class EmulatorView : public QQuickPaintedItem
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString coreId READ coreId NOTIFY coreIdChanged)
     Q_PROPERTY(InputSettings *input READ input CONSTANT)
+    Q_PROPERTY(bool gameLoaded READ gameLoaded NOTIFY gameLoadedChanged)
+    Q_PROPERTY(bool saveToFile READ saveToFile WRITE setSaveToFile NOTIFY stateSettingsChanged)
+    Q_PROPERTY(bool loadFromFile READ loadFromFile WRITE setLoadFromFile NOTIFY stateSettingsChanged)
+    Q_PROPERTY(QUrl downloadsFolder READ downloadsFolder CONSTANT)
 
 public:
     explicit EmulatorView(QQuickItem *parent = nullptr);
@@ -33,15 +37,30 @@ public:
     Q_INVOKABLE bool load(const QUrl &corePath, const QUrl &romPath);
     Q_INVOKABLE void unload();
     Q_INVOKABLE void setPaused(bool paused);
+    // Save states. An empty url means the slot inside the emulator.
+    // Both return an error message, or an empty string if all went well
+    Q_INVOKABLE QString saveState(const QUrl &file = QUrl());
+    Q_INVOKABLE QString loadState(const QUrl &file = QUrl());
+    Q_INVOKABLE QString stateFileName() const;   // suggested name for a new file
 
     QString status() const { return m_status; }
     QString coreId() const { return m_coreId; }
     InputSettings *input() { return &m_input; }
+    bool gameLoaded() const { return m_gameLoaded; }
     void paint(QPainter *painter) override;
+
+    // State settings, remembered between runs
+    bool saveToFile() const;
+    bool loadFromFile() const;
+    void setSaveToFile(bool enabled);
+    void setLoadFromFile(bool enabled);
+    QUrl downloadsFolder() const;
 
 signals:
     void statusChanged();
     void coreIdChanged();
+    void gameLoadedChanged();
+    void stateSettingsChanged();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -80,12 +99,17 @@ private:
     void (*m_deinit)() = nullptr;
     void *(*m_memoryData)(unsigned) = nullptr;
     size_t (*m_memorySize)(unsigned) = nullptr;
+    size_t (*m_serializeSize)() = nullptr;
+    bool (*m_serialize)(void *, size_t) = nullptr;
+    bool (*m_unserialize)(const void *, size_t) = nullptr;
 
     QByteArray m_rom;       // the core may keep reading it while you play
     QByteArray m_romPath;
     QByteArray m_directory;
     QString m_savePath;     // .srm file in the app's data folder
     QByteArray m_lastSave;  // what is already on disk
+    QString m_statePath;    // the one save state slot of this game
+    bool m_saveBackedUp = false;
     QTimer m_saveTimer;
 
     QImage m_frame;

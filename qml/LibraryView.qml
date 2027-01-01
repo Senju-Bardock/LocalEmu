@@ -60,7 +60,9 @@ Rectangle {
                             radius: 4
                             color: card.modelData.console === "GameBoy" ? "#4d6b3c"
                                  : card.modelData.console === "GameBoy Color" ? "#6b3c66"
-                                 : card.modelData.console === "Nintendo DS" ? "#5a5a5a" : "#3c456b"
+                                 : card.modelData.console === "Nintendo DS" ? "#5a5a5a"
+                                 : card.modelData.console === "PlayStation" ? "#6b5a3c"
+                                 : card.modelData.console === "PlayStation 2" ? "#2f4f6b" : "#3c456b"
                             Image {
                                 id: cover
                                 anchors.fill: parent

@@ -3,6 +3,7 @@
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QCoreApplication>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -11,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include <cstdarg>
 #include <cstdio>
@@ -18,6 +20,15 @@
 #include <cstring>
 
 EmulatorView *EmulatorView::s_instance = nullptr;
+
+// First bytes of every state file, to recognize our own format ("LEST")
+static const quint32 stateMagic = 0x4C455354;
+
+// settings.ini, next to the rest of the app's data
+static QString settingsFile()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/settings.ini";
+}
 
 static QString consoleFolder(const QString &extension)
 {
@@ -91,6 +102,9 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     resolve(m_deinit, "retro_deinit");
     resolve(m_memoryData, "retro_get_memory_data");
     resolve(m_memorySize, "retro_get_memory_size");
+    resolve(m_serializeSize, "retro_serialize_size");
+    resolve(m_serialize, "retro_serialize");
+    resolve(m_unserialize, "retro_unserialize");
     if (!ok)
         return fail("That file is not a libretro core");
 
@@ -144,6 +158,8 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     // Bring over saves made by older versions of the app
     if (!QFile::exists(m_savePath) && !QFile::rename(saves + "/" + name, m_savePath))
         QFile::copy(info.path() + "/" + name, m_savePath);
+    m_statePath = folder + "/" + info.completeBaseName() + ".state";
+    m_saveBackedUp = false;
     loadSave();
     m_saveTimer.start(5000);
 
@@ -156,6 +172,7 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     m_timer.start(m_audio ? 4 : qRound(1000.0 / fps));
 
     setStatus(QString());
+    emit gameLoadedChanged();
     forceActiveFocus();
     return true;
 }
@@ -182,6 +199,7 @@ void EmulatorView::unload()
     m_touching = false;
     m_frame = QImage();
     update();
+    emit gameLoadedChanged();
 }
 
 // Stops the game while the settings window is open
@@ -231,6 +249,101 @@ void EmulatorView::writeSave()
         m_lastSave = current;
     else
         qWarning() << "Could not write the save file:" << m_savePath;
+}
+
+bool EmulatorView::saveToFile() const
+{
+    return QSettings(settingsFile(), QSettings::IniFormat).value("states/saveToFile", false).toBool();
+}
+
+bool EmulatorView::loadFromFile() const
+{
+    return QSettings(settingsFile(), QSettings::IniFormat).value("states/loadFromFile", false).toBool();
+}
+
+void EmulatorView::setSaveToFile(bool enabled)
+{
+    QSettings(settingsFile(), QSettings::IniFormat).setValue("states/saveToFile", enabled);
+    emit stateSettingsChanged();
+}
+
+void EmulatorView::setLoadFromFile(bool enabled)
+{
+    QSettings(settingsFile(), QSettings::IniFormat).setValue("states/loadFromFile", enabled);
+    emit stateSettingsChanged();
+}
+
+QUrl EmulatorView::downloadsFolder() const
+{
+    return QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+}
+
+QString EmulatorView::stateFileName() const
+{
+    return QFileInfo(m_statePath).fileName();
+}
+
+// A state file holds a small header (which core and game) and then the snapshot
+QString EmulatorView::saveState(const QUrl &file)
+{
+    if (!m_gameLoaded)
+        return "No game is running";
+
+    const size_t size = m_serializeSize();
+    QByteArray state(static_cast<qsizetype>(size), 0);
+    if (size == 0 || !m_serialize(state.data(), size))
+        return "This core could not create a save state";
+
+    // QSaveFile replaces the old state only once the new one is complete
+    QSaveFile output(file.isEmpty() ? m_statePath : file.toLocalFile());
+    if (!output.open(QIODevice::WriteOnly))
+        return "Could not write the state file";
+    QDataStream stream(&output);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream << stateMagic << m_coreId << stateFileName() << state;
+    if (stream.status() != QDataStream::Ok || !output.commit())
+        return "Could not write the state file";
+    return QString();
+}
+
+QString EmulatorView::loadState(const QUrl &file)
+{
+    if (!m_gameLoaded)
+        return "No game is running";
+
+    QFile input(file.isEmpty() ? m_statePath : file.toLocalFile());
+    if (!input.exists())
+        return "There is no saved state for this game yet";
+    if (!input.open(QIODevice::ReadOnly))
+        return "Could not read the state file";
+
+    QDataStream stream(&input);
+    stream.setVersion(QDataStream::Qt_6_0);
+    quint32 magic = 0;
+    stream >> magic;
+    if (magic != stateMagic)
+        return "That file is not a LocalEmu save state";
+    QString core, game;
+    QByteArray state;
+    stream >> core >> game >> state;
+    if (stream.status() != QDataStream::Ok || state.isEmpty())
+        return "The state file is damaged";
+    // Loading another game's state could crash the core or ruin the save
+    if (core != m_coreId || game != stateFileName())
+        return "That state belongs to another game or core";
+
+    // Loading also rewinds the cartridge memory, so keep a copy of the save
+    // as it was before the first load of this session
+    writeSave();
+    if (!m_saveBackedUp && QFile::exists(m_savePath)) {
+        QFile::remove(m_savePath + ".bak");
+        m_saveBackedUp = QFile::copy(m_savePath, m_savePath + ".bak");
+    }
+
+    if (!m_unserialize(state.constData(), static_cast<size_t>(state.size())))
+        return "The core could not load that state";
+    m_pending.clear();   // sound from before the jump
+    return QString();
 }
 
 void EmulatorView::startAudio(double sampleRate)

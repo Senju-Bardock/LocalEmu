@@ -47,6 +47,8 @@ static struct {
     QElapsedTimer second;
     int frames = 0, pictures = 0;
     qint64 slowest = 0;   // milliseconds
+    qint64 copying = 0;       // time spent copying the picture of this frame
+    qint64 slowestCopy = 0;   // the part of "slowest" that was copying
 } stats;
 
 static QString consoleFolder(const QString &extension)
@@ -464,8 +466,13 @@ void EmulatorView::tick()
     if (m_audio->bufferSize() - m_audio->bytesFree() + m_pending.size() < m_audioTarget) {
         QElapsedTimer spent;
         spent.start();
-        m_run();
-        stats.slowest = qMax(stats.slowest, spent.elapsed());
+        stats.copying = 0;
+        m_run();   // calls videoRefresh, which fills stats.copying
+        const qint64 total = spent.elapsed();
+        if (total > stats.slowest) {
+            stats.slowest = total;
+            stats.slowestCopy = stats.copying;
+        }
         ++ran;
     }
     // Hand over the sound, including what did not fit last time
@@ -475,10 +482,13 @@ void EmulatorView::tick()
 
     stats.frames += ran;
     if (m_coreId == "pcsx2" && (!stats.second.isValid() || stats.second.elapsed() >= 1000)) {
-        qInfo("%s: frames %d, new pictures %d, slowest frame %lld ms",
-              m_hwStarted ? "GPU" : "CPU", stats.frames, stats.pictures, static_cast<long long>(stats.slowest));
+        qInfo("%s: frames %d, new pictures %d, slowest frame %lld ms (core %lld, copy %lld)",
+              m_hwStarted ? "GPU" : "CPU", stats.frames, stats.pictures,
+              static_cast<long long>(stats.slowest),
+              static_cast<long long>(stats.slowest - stats.slowestCopy),
+              static_cast<long long>(stats.slowestCopy));
         stats.frames = stats.pictures = 0;
-        stats.slowest = 0;
+        stats.slowest = stats.slowestCopy = 0;
         stats.second.start();
     }
 }
@@ -664,6 +674,8 @@ void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned heigh
     if (!data)   // duplicated frame
         return;
     ++stats.pictures;
+    QElapsedTimer copy;
+    copy.start();
     if (data == RETRO_HW_FRAME_BUFFER_VALID) {   // drawn by the graphics card
         s_instance->m_frame = s_instance->m_hw.readFrame(width, height);
     } else {
@@ -671,6 +683,7 @@ void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned heigh
         s_instance->m_frame = QImage(static_cast<const uchar *>(data), width, height,
                                      pitch, s_instance->m_format).copy();
     }
+    stats.copying += copy.elapsed();
     s_instance->update();
 }
 

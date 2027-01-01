@@ -142,6 +142,7 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
         m_coreSaves = QDir::toNativeSeparators(cards).toUtf8();
     }
 
+    m_ps2Bios.clear();
     setEnvironment(environment);
     init();
     m_initialized = true;
@@ -526,9 +527,27 @@ bool EmulatorView::environment(unsigned cmd, void *data)
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
         *static_cast<const char **>(data) = s_instance->m_system.constData();
         return true;
+    case RETRO_ENVIRONMENT_SET_VARIABLES: {
+        // The core lists its options as "Description; default|other|other".
+        // For the PS2 BIOS the values are the valid files it found
+        for (auto *option = static_cast<const retro_variable *>(data); option->key; ++option) {
+            if (std::strcmp(option->key, "pcsx2_bios") != 0)
+                continue;
+            const QByteArray text(option->value);
+            const int start = text.indexOf("; ") + 2;
+            const int end = text.indexOf('|', start);
+            s_instance->m_ps2Bios = text.mid(start, end < 0 ? -1 : end - start);
+        }
+        return true;
+    }
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
         // Core options: we set a few, every other keeps the core's default
         auto *variable = static_cast<retro_variable *>(data);
+        // LRPS2 does not pick a BIOS by itself: we answer with the first one
+        if (std::strcmp(variable->key, "pcsx2_bios") == 0 && !s_instance->m_ps2Bios.isEmpty()) {
+            variable->value = s_instance->m_ps2Bios.constData();
+            return true;
+        }
         // PS2 draws with the CPU: we cannot give the core a GPU context yet
         if (std::strcmp(variable->key, "pcsx2_renderer") == 0) {
             variable->value = "Software (SW)";

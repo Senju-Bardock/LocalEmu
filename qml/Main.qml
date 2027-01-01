@@ -21,12 +21,12 @@ ApplicationWindow {
     // Picks the core from the game's extension and starts it
     function play(game) {
         let gameCore = library.coreFor(game)
-        const known = /\.(gb|gbc|gba|nds)$/i.test(game.toString())
+        const known = /\.(gb|gbc|gba|nds|cue|chd|pbp|m3u|iso|img|bin)$/i.test(game.toString())
         if (gameCore.toString() === "" && !known)
             gameCore = core
         if (gameCore.toString() === "") {
             message = "Pick the core for this console once with \"Choose core\" "
-                    + "(Gambatte for GB and GBC, mGBA for GBA, melonDS DS for DS)."
+                    + "(Gambatte for GB and GBC, mGBA for GBA, melonDS DS for DS, PCSX ReARMed for PS1)."
             showLibrary = true
             return
         }
@@ -206,7 +206,7 @@ ApplicationWindow {
     FileDialog {
         id: romDialog
         title: "Game"
-        nameFilters: ["Games (*.gb *.gbc *.gba *.nds)", "All files (*)"]
+        nameFilters: ["Games (*.gb *.gbc *.gba *.nds *.cue *.chd *.pbp *.m3u *.iso *.img *.bin)", "All files (*)"]
         onAccepted: window.play(selectedFile)
     }
 }

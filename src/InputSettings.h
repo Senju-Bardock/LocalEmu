@@ -58,8 +58,8 @@ private:
     };
     using Bindings = std::array<Binding, 16>;   // indexed by RETRO_DEVICE_ID_JOYPAD_*
 
-    static Bindings defaults();
-    static Bindings fromJson(const QJsonObject &object);
+    static Bindings defaults(const QString &core);
+    static Bindings fromJson(const QJsonObject &object, const QString &core);
     static QJsonObject toJson(const Bindings &bindings);
     QString profileDirectory() const;
     void pollCapture();
@@ -67,8 +67,8 @@ private:
     Gamepad &m_gamepad;
     QString m_editCore;
     QString m_activeCore;
-    Bindings m_draft = defaults();
-    Bindings m_active = defaults();
+    Bindings m_draft = defaults(QString());
+    Bindings m_active = defaults(QString());
 
     int m_capturingRow = -1;
     bool m_capturingGamepad = false;

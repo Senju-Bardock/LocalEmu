@@ -207,6 +207,8 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
 
     retro_system_av_info av = {};
     avInfo(&av);
+    if (m_hwRequested && !startHardwareRender(av))
+        return fail("Could not start drawing with the graphics card");
     const double fps = av.timing.fps > 0 ? av.timing.fps : 60.0;
     startAudio(av.timing.sample_rate);
     // With sound we check often and let the audio set the pace.
@@ -226,12 +228,18 @@ void EmulatorView::unload()
     m_audio.reset();
     m_audioDevice = nullptr;
     m_pending.clear();
+    m_hw.makeCurrent();   // the core frees its OpenGL objects below
     if (m_gameLoaded) {
         writeSave();   // before the core frees its memory
+        if (m_hwStarted && m_hwCallback.context_destroy)
+            m_hwCallback.context_destroy();
         m_unloadGame();
     }
     if (m_initialized)
         m_deinit();
+    m_hw.destroy();
+    m_hwCallback = {};
+    m_hwRequested = m_hwStarted = false;
     m_gameLoaded = false;
     m_initialized = false;
     if (m_core.isLoaded())
@@ -242,6 +250,30 @@ void EmulatorView::unload()
     m_frame = QImage();
     update();
     emit gameLoadedChanged();
+}
+
+// The core asked for OpenGL while loading the game. Now that we know how big
+// its pictures can be, we create the framebuffer and tell it to get ready
+bool EmulatorView::startHardwareRender(const retro_system_av_info &av)
+{
+    const QSize size(static_cast<int>(av.geometry.max_width),
+                     static_cast<int>(av.geometry.max_height));
+    if (!m_hw.resize(size))
+        return false;
+    m_hwStarted = true;
+    if (m_hwCallback.context_reset)
+        m_hwCallback.context_reset();
+    return true;
+}
+
+uintptr_t EmulatorView::currentFramebuffer()
+{
+    return s_instance->m_hw.framebuffer();
+}
+
+retro_proc_address_t EmulatorView::procAddress(const char *name)
+{
+    return reinterpret_cast<retro_proc_address_t>(s_instance->m_hw.procAddress(name));
 }
 
 // Stops the game while the settings window is open
@@ -331,6 +363,7 @@ QString EmulatorView::saveState(const QUrl &file)
     if (!m_gameLoaded)
         return "No game is running";
 
+    m_hw.makeCurrent();   // the core may read from the graphics card
     const size_t size = m_serializeSize();
     QByteArray state(static_cast<qsizetype>(size), 0);
     if (size == 0 || !m_serialize(state.data(), size))
@@ -382,6 +415,7 @@ QString EmulatorView::loadState(const QUrl &file)
         m_saveBackedUp = QFile::copy(m_savePath, m_savePath + ".bak");
     }
 
+    m_hw.makeCurrent();
     if (!m_unserialize(state.constData(), static_cast<size_t>(state.size())))
         return "The core could not load that state";
     m_pending.clear();   // sound from before the jump
@@ -409,6 +443,7 @@ void EmulatorView::startAudio(double sampleRate)
 
 void EmulatorView::tick()
 {
+    m_hw.makeCurrent();   // does nothing for cores that draw with the CPU
     if (!m_audio) {
         m_run();
         return;
@@ -440,8 +475,8 @@ void EmulatorView::tick()
 
     stats.frames += ran;
     if (m_coreId == "pcsx2" && (!stats.second.isValid() || stats.second.elapsed() >= 1000)) {
-        qInfo("frames %d, new pictures %d, slowest frame %lld ms",
-              stats.frames, stats.pictures, static_cast<long long>(stats.slowest));
+        qInfo("%s: frames %d, new pictures %d, slowest frame %lld ms",
+              m_hwStarted ? "GPU" : "CPU", stats.frames, stats.pictures, static_cast<long long>(stats.slowest));
         stats.frames = stats.pictures = 0;
         stats.slowest = 0;
         stats.second.start();
@@ -580,9 +615,12 @@ bool EmulatorView::environment(unsigned cmd, void *data)
             variable->value = "8";
             return true;
         }
-        // PS2 draws with the CPU: we cannot give the core a GPU context yet
+        // PS2 draws with the graphics card, or with the CPU if OpenGL 3.3 is
+        // missing. Set LOCALEMU_PS2_SOFTWARE=1 to force the CPU and compare
         if (std::strcmp(variable->key, "pcsx2_renderer") == 0) {
-            variable->value = "Software (SW)";
+            const bool gpu = !qEnvironmentVariableIsSet("LOCALEMU_PS2_SOFTWARE")
+                             && s_instance->m_hw.create(3, 3);
+            variable->value = gpu ? "OpenGL" : "Software (SW)";
             return true;
         }
         if (std::strcmp(variable->key, "pcsx_rearmed_analog_combo") == 0) {
@@ -600,6 +638,19 @@ bool EmulatorView::environment(unsigned cmd, void *data)
         variable->value = nullptr;
         return false;
     }
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+        // Only for PS2: other cores keep drawing with the CPU, as before
+        auto *callback = static_cast<retro_hw_render_callback *>(data);
+        if (s_instance->m_coreId != "pcsx2"
+            || callback->context_type != RETRO_HW_CONTEXT_OPENGL_CORE
+            || !s_instance->m_hw.create(callback->version_major, callback->version_minor))
+            return false;
+        callback->get_current_framebuffer = currentFramebuffer;
+        callback->get_proc_address = procAddress;
+        s_instance->m_hwCallback = *callback;
+        s_instance->m_hwRequested = true;
+        return true;
+    }
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         *static_cast<const char **>(data) = s_instance->m_coreSaves.constData();
         return true;
@@ -613,9 +664,13 @@ void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned heigh
     if (!data)   // duplicated frame
         return;
     ++stats.pictures;
-    // copy() because the buffer belongs to the core
-    s_instance->m_frame = QImage(static_cast<const uchar *>(data), width, height,
-                                 pitch, s_instance->m_format).copy();
+    if (data == RETRO_HW_FRAME_BUFFER_VALID) {   // drawn by the graphics card
+        s_instance->m_frame = s_instance->m_hw.readFrame(width, height);
+    } else {
+        // copy() because the buffer belongs to the core
+        s_instance->m_frame = QImage(static_cast<const uchar *>(data), width, height,
+                                     pitch, s_instance->m_format).copy();
+    }
     s_instance->update();
 }
 

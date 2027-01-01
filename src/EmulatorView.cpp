@@ -45,7 +45,7 @@ static bool isPlayStationDisc(const QString &suffix)
 // Temporary: measures how regular PS2 frames are, and prints it every second
 static struct {
     QElapsedTimer second;
-    int frames = 0, pictures = 0, bursts = 0;
+    int frames = 0, pictures = 0;
     qint64 slowest = 0;   // milliseconds
 } stats;
 
@@ -423,27 +423,26 @@ void EmulatorView::tick()
         return;
     }
 
-    // Run frames only while the sound queue is low
+    // Run a frame only while the sound queue is low. One per tick: running
+    // several in a row would hide all pictures but the last one
     int ran = 0;
-    for (int frame = 0; frame < 4; ++frame) {
-        if (m_audio->bufferSize() - m_audio->bytesFree() + m_pending.size() >= m_audioTarget)
-            break;
+    if (m_audio->bufferSize() - m_audio->bytesFree() + m_pending.size() < m_audioTarget) {
         QElapsedTimer spent;
         spent.start();
         m_run();
         stats.slowest = qMax(stats.slowest, spent.elapsed());
         ++ran;
-        const qint64 written = m_audioDevice->write(m_pending);
-        if (written > 0)
-            m_pending.remove(0, written);
     }
+    // Hand over the sound, including what did not fit last time
+    const qint64 written = m_audioDevice->write(m_pending);
+    if (written > 0)
+        m_pending.remove(0, written);
 
     stats.frames += ran;
-    stats.bursts += ran > 1;   // only the last picture of a burst is seen
     if (m_coreId == "pcsx2" && (!stats.second.isValid() || stats.second.elapsed() >= 1000)) {
-        qInfo("frames %d, new pictures %d, bursts %d, slowest frame %lld ms",
-              stats.frames, stats.pictures, stats.bursts, static_cast<long long>(stats.slowest));
-        stats.frames = stats.pictures = stats.bursts = 0;
+        qInfo("frames %d, new pictures %d, slowest frame %lld ms",
+              stats.frames, stats.pictures, static_cast<long long>(stats.slowest));
+        stats.frames = stats.pictures = 0;
         stats.slowest = 0;
         stats.second.start();
     }
@@ -569,6 +568,11 @@ bool EmulatorView::environment(unsigned cmd, void *data)
         // LRPS2 does not pick a BIOS by itself: we answer with the first one
         if (std::strcmp(variable->key, "pcsx2_bios") == 0 && !s_instance->m_ps2Bios.isEmpty()) {
             variable->value = s_instance->m_ps2Bios.constData();
+            return true;
+        }
+        // Runs the PS2's vector unit (heavy 3D maths) on another processor core
+        if (std::strcmp(variable->key, "pcsx2_mtvu") == 0) {
+            variable->value = "enabled";
             return true;
         }
         // More drawing threads than the default 2, for menus full of effects

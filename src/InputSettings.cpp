@@ -58,8 +58,10 @@ std::vector<Button> buttonsFor(const QString &core)
         const bool lr = button.id == RETRO_DEVICE_ID_JOYPAD_L || button.id == RETRO_DEVICE_ID_JOYPAD_R;
         const bool extra = button.id == RETRO_DEVICE_ID_JOYPAD_L2 || button.id == RETRO_DEVICE_ID_JOYPAD_R2
                         || button.id == RETRO_DEVICE_ID_JOYPAD_L3 || button.id == RETRO_DEVICE_ID_JOYPAD_R3;
-        // Only the PlayStation pad has a second pair of triggers and clickable sticks
-        if (core != "pcsx_rearmed" && extra)
+        // Only the PlayStation pad has a second pair of triggers and clickable sticks.
+        // melonDS DS uses R2 to tap the screen with the right stick cursor
+        const bool dsTap = core == "melondsds" && button.id == RETRO_DEVICE_ID_JOYPAD_R2;
+        if (core != "pcsx_rearmed" && extra && !dsTap)
             continue;
         // Game Boy has neither, Game Boy Advance only has L and R
         if (core == "gambatte" && (xy || lr))

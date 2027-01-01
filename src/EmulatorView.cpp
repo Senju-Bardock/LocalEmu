@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
@@ -40,6 +41,13 @@ static bool isPlayStationDisc(const QString &suffix)
 {
     return QStringList{"cue", "chd", "pbp", "m3u", "iso", "img", "bin"}.contains(suffix);
 }
+
+// Temporary: measures how regular PS2 frames are, and prints it every second
+static struct {
+    QElapsedTimer second;
+    int frames = 0, pictures = 0, bursts = 0;
+    qint64 slowest = 0;   // milliseconds
+} stats;
 
 static QString consoleFolder(const QString &extension)
 {
@@ -416,13 +424,28 @@ void EmulatorView::tick()
     }
 
     // Run frames only while the sound queue is low
+    int ran = 0;
     for (int frame = 0; frame < 4; ++frame) {
         if (m_audio->bufferSize() - m_audio->bytesFree() + m_pending.size() >= m_audioTarget)
             break;
+        QElapsedTimer spent;
+        spent.start();
         m_run();
+        stats.slowest = qMax(stats.slowest, spent.elapsed());
+        ++ran;
         const qint64 written = m_audioDevice->write(m_pending);
         if (written > 0)
             m_pending.remove(0, written);
+    }
+
+    stats.frames += ran;
+    stats.bursts += ran > 1;   // only the last picture of a burst is seen
+    if (m_coreId == "pcsx2" && (!stats.second.isValid() || stats.second.elapsed() >= 1000)) {
+        qInfo("frames %d, new pictures %d, bursts %d, slowest frame %lld ms",
+              stats.frames, stats.pictures, stats.bursts, static_cast<long long>(stats.slowest));
+        stats.frames = stats.pictures = stats.bursts = 0;
+        stats.slowest = 0;
+        stats.second.start();
     }
 }
 
@@ -585,6 +608,7 @@ void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned heigh
 {
     if (!data)   // duplicated frame
         return;
+    ++stats.pictures;
     // copy() because the buffer belongs to the core
     s_instance->m_frame = QImage(static_cast<const uchar *>(data), width, height,
                                  pitch, s_instance->m_format).copy();

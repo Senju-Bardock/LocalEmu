@@ -107,6 +107,7 @@ private:
     QByteArray m_romPath;
     QByteArray m_directory;
     QByteArray m_system;    // where cores look for BIOS files
+    QByteArray m_coreSaves; // folder for cores that write their own saves
     double m_aspect = 0;    // forced picture shape, 0 means square pixels
     QString m_savePath;     // .srm file in the app's data folder
     QByteArray m_lastSave;  // what is already on disk

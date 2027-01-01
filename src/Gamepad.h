@@ -21,6 +21,7 @@ public:
     void poll();                               // handles plug/unplug and reads the state
     bool isDown(const QString &input) const;   // is that input held on any pad?
     QString firstDown() const;                 // empty when nothing is touched
+    int stick(SDL_GamepadAxis axis) const;     // -32768 to 32767, 0 at rest
 
 private:
     std::vector<SDL_Gamepad *> m_pads;

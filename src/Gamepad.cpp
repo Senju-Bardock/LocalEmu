@@ -74,6 +74,17 @@ bool Gamepad::isDown(const QString &input) const
     });
 }
 
+int Gamepad::stick(SDL_GamepadAxis axis) const
+{
+    constexpr int drift = 4000;   // a resting stick is rarely at exactly 0
+    for (SDL_Gamepad *pad : m_pads) {
+        const int value = SDL_GetGamepadAxis(pad, axis);
+        if (value > drift || value < -drift)
+            return value;
+    }
+    return 0;
+}
+
 QString Gamepad::firstDown() const
 {
     for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) {

@@ -13,6 +13,7 @@
 #include <memory>
 
 #include "Gamepad.h"
+#include "HwContext.h"
 #include "InputSettings.h"
 #include "libretro.h"
 
@@ -80,6 +81,12 @@ private:
     static void inputPoll();
     static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id);
 
+    // Given to cores that draw with the graphics card
+    static uintptr_t currentFramebuffer();
+    static retro_proc_address_t procAddress(const char *name);
+
+    bool startHardwareRender(const retro_system_av_info &av);
+
     bool fail(const QString &message);
     QRectF frameRect() const;              // where the game is drawn inside the item
     void movePointer(const QPointF &position);
@@ -115,6 +122,11 @@ private:
     QString m_statePath;    // the one save state slot of this game
     bool m_saveBackedUp = false;
     QTimer m_saveTimer;
+
+    HwContext m_hw;
+    retro_hw_render_callback m_hwCallback = {};   // filled in by the core
+    bool m_hwRequested = false;  // the core asked to draw with OpenGL
+    bool m_hwStarted = false;    // context_reset has been called
 
     QImage m_frame;
     QImage::Format m_format = QImage::Format_RGB555;

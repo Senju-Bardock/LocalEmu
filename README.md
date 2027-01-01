@@ -15,6 +15,8 @@ A desktop retro console emulator built with C++ , QML and Libretro cores.
 
 - PCSX ReARMed, for PS1: `pcsx_rearmed_libretro.dll`, from the same place
 
+- LRPS2, for PS2: `pcsx2_libretro.dll`, from the same place
+
 ## Build and Run
 
 The easiest way: open `CMakeLists.txt` in Qt Creator and press Run.
@@ -57,6 +59,16 @@ A BIOS is optional but improves compatibility: copy your console's BIOS (for exa
 The emulated pad is a DualShock. If a game does not switch the sticks on by itself, press
 **L1 + R1 + Select** to toggle analog mode.
 
+## PlayStation 2
+
+A BIOS dumped from your own console is **required**: copy it to
+`%APPDATA%\LocalEmu\system\pcsx2\bios`.
+
+The game is drawn with the CPU (software renderer), so speed depends on your processor.
+
+The library reads each disc to tell PS1 and PS2 apart. A `.chd` cannot be read that way:
+put PS2 `.chd` files in a folder with `ps2` in its name.
+
 ## Save states
 
 **Save state** and **Load state** keep one snapshot per game. **Settings > State settings**
@@ -65,7 +77,8 @@ switches to files of your choice.
 ## Saves
 
 Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
-`GameBoy`, `GameBoy Color`, `GameBoy Advance`, `Nintendo DS` and `PlayStation` (memory card).
+`GameBoy`, `GameBoy Color`, `GameBoy Advance`, `Nintendo DS`, `PlayStation` and
+`PlayStation 2` (memory cards).
 
 ## Roadmap
 
@@ -77,7 +90,8 @@ Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
 - [x] GBA
 - [x] NDS
 - [x] Save states
-- [ ] PS1 (in testing)
+- [x] PS1
+- [ ] PS2 (in testing)
 - [x] Game Library
 
 `third_party/libretro.h` comes from libretro-common (MIT license).

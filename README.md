@@ -64,7 +64,9 @@ The emulated pad is a DualShock. If a game does not switch the sticks on by itse
 A BIOS dumped from your own console is **required**: copy it to
 `%APPDATA%\LocalEmu\system\pcsx2\bios`.
 
-The game is drawn with the CPU (software renderer), so speed depends on your processor.
+The game is drawn with the graphics card through OpenGL 3.3. If that is not
+available, it is drawn with the CPU. To compare both, set the environment
+variable `LOCALEMU_PS2_SOFTWARE=1` to force the CPU.
 
 The library reads each disc to tell PS1 and PS2 apart. A `.chd` cannot be read that way:
 put PS2 `.chd` files in a folder with `ps2` in its name.

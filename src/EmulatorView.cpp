@@ -36,7 +36,7 @@ static QString systemFolder()
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/system";
 }
 
-static bool isPlayStation(const QString &suffix)
+static bool isPlayStationDisc(const QString &suffix)
 {
     return QStringList{"cue", "chd", "pbp", "m3u", "iso", "img", "bin"}.contains(suffix);
 }
@@ -52,7 +52,7 @@ static QString consoleFolder(const QString &extension)
         return "GameBoy Advance";
     if (suffix == "nds")
         return "Nintendo DS";
-    if (isPlayStation(suffix))
+    if (isPlayStationDisc(suffix))
         return "PlayStation";
     return "Other";
 }
@@ -60,7 +60,7 @@ static QString consoleFolder(const QString &extension)
 EmulatorView::EmulatorView(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     s_instance = this;
-    QDir().mkpath(systemFolder());   // ready from the first run, before any game
+    QDir().mkpath(systemFolder() + "/pcsx2/bios");   // ready from the first run, before any game
     setAcceptedMouseButtons(Qt::LeftButton);   // the DS touch screen
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &EmulatorView::tick);
@@ -132,6 +132,16 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     m_format = QImage::Format_RGB555;   // libretro's default format
     m_system = QDir::toNativeSeparators(systemFolder()).toUtf8();
 
+    // LRPS2 writes its memory cards itself, into the save folder we give it
+    const QString saves = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/saves";
+    const bool ps2 = m_coreId == "pcsx2";
+    m_coreSaves = m_directory;
+    if (ps2) {
+        const QString cards = saves + "/PlayStation 2";
+        QDir().mkpath(cards);
+        m_coreSaves = QDir::toNativeSeparators(cards).toUtf8();
+    }
+
     setEnvironment(environment);
     init();
     m_initialized = true;
@@ -160,20 +170,20 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     }
 
     if (!loadGame(&game))
-        return fail("The core could not load that game");
+        return fail(ps2 ? "The core could not load that game. Is there a BIOS in system/pcsx2/bios?"
+                        : "The core could not load that game");
     m_gameLoaded = true;
 
-    // PlayStation: plug in a DualShock, and show the picture as a 4:3 TV would
+    // PS1: plug in a DualShock. Both PlayStations are shown as on a 4:3 TV
     const bool ps1 = m_coreId == "pcsx_rearmed";
     if (ps1)
         setDevice(0, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1));
-    m_aspect = ps1 ? 4.0 / 3.0 : 0;
+    m_aspect = ps1 || ps2 ? 4.0 / 3.0 : 0;
 
     const QFileInfo info(file);
     // One folder per console, chosen by the game's extension (not by the core,
     // because Gambatte runs both Game Boy and Game Boy Color)
-    const QString saves = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/saves";
-    const QString folder = saves + "/" + consoleFolder(info.suffix());
+    const QString folder = saves + "/" + (ps2 ? QString("PlayStation 2") : consoleFolder(info.suffix()));
     if (!QDir().mkpath(folder))
         return fail("Could not create the saves folder");
     const QString name = info.completeBaseName() + ".srm";
@@ -517,8 +527,13 @@ bool EmulatorView::environment(unsigned cmd, void *data)
         *static_cast<const char **>(data) = s_instance->m_system.constData();
         return true;
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
-        // Core options: we set three, every other keeps the core's default
+        // Core options: we set a few, every other keeps the core's default
         auto *variable = static_cast<retro_variable *>(data);
+        // PS2 draws with the CPU: we cannot give the core a GPU context yet
+        if (std::strcmp(variable->key, "pcsx2_renderer") == 0) {
+            variable->value = "Software (SW)";
+            return true;
+        }
         if (std::strcmp(variable->key, "pcsx_rearmed_analog_combo") == 0) {
             variable->value = "l1+r1+select";   // the DualShock's "Analog" button
             return true;
@@ -535,7 +550,7 @@ bool EmulatorView::environment(unsigned cmd, void *data)
         return false;
     }
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
-        *static_cast<const char **>(data) = s_instance->m_directory.constData();
+        *static_cast<const char **>(data) = s_instance->m_coreSaves.constData();
         return true;
     default:
         return false;
@@ -595,6 +610,15 @@ int16_t EmulatorView::inputState(unsigned port, unsigned device, unsigned index,
     }
     if (device != RETRO_DEVICE_JOYPAD)
         return 0;
+    // Some cores (LRPS2) ask for all the buttons at once, one bit each
+    if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
+        uint16_t mask = 0;
+        for (unsigned button = 0; button <= RETRO_DEVICE_ID_JOYPAD_R3; ++button) {
+            if (s_instance->m_input.isPressed(button, s_instance->m_keys))
+                mask |= 1u << button;
+        }
+        return static_cast<int16_t>(mask);
+    }
     // Keyboard and gamepad work at the same time
     return s_instance->m_input.isPressed(id, s_instance->m_keys) ? 1 : 0;
 }

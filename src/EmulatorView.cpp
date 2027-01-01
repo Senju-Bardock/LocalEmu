@@ -548,6 +548,11 @@ bool EmulatorView::environment(unsigned cmd, void *data)
             variable->value = s_instance->m_ps2Bios.constData();
             return true;
         }
+        // More drawing threads than the default 2, for menus full of effects
+        if (std::strcmp(variable->key, "pcsx2_sw_renderer_threads") == 0) {
+            variable->value = "8";
+            return true;
+        }
         // PS2 draws with the CPU: we cannot give the core a GPU context yet
         if (std::strcmp(variable->key, "pcsx2_renderer") == 0) {
             variable->value = "Software (SW)";

@@ -106,6 +106,8 @@ private:
     QByteArray m_rom;       // the core may keep reading it while you play
     QByteArray m_romPath;
     QByteArray m_directory;
+    QByteArray m_system;    // where cores look for BIOS files
+    double m_aspect = 0;    // forced picture shape, 0 means square pixels
     QString m_savePath;     // .srm file in the app's data folder
     QByteArray m_lastSave;  // what is already on disk
     QString m_statePath;    // the one save state slot of this game

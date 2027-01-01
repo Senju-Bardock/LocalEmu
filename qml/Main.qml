@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
+import QtQuick.Layouts
 import LocalEmu
 
 ApplicationWindow {
@@ -15,6 +16,7 @@ ApplicationWindow {
     property bool playing: false // is there a game loaded?
     property bool showLibrary: true
     property string message
+    readonly property var view: emulator
 
     // Picks the core from the game's extension and starts it
     function play(game) {
@@ -45,6 +47,40 @@ ApplicationWindow {
             emulator.forceActiveFocus()
     }
 
+    // Shows a short notice over the game
+    function notify(text) {
+        notice.text = text
+        noticeTimer.restart()
+    }
+
+    function report(error, success) {
+        notify(error === "" ? success : error)
+    }
+
+    // Lets the game run again after a window or dialog closes
+    function resume() {
+        emulator.setPaused(showLibrary)
+        emulator.forceActiveFocus()
+    }
+
+    function saveState() {
+        if (!emulator.saveToFile)
+            return report(emulator.saveState(), "State saved")
+        emulator.setPaused(true)   // the game waits at this exact moment
+        const folder = emulator.downloadsFolder
+        stateSaveDialog.currentFolder = folder
+        stateSaveDialog.selectedFile = folder + "/" + encodeURIComponent(emulator.stateFileName())
+        stateSaveDialog.open()
+    }
+
+    function loadState() {
+        if (!emulator.loadFromFile)
+            return report(emulator.loadState(), "State loaded")
+        emulator.setPaused(true)
+        stateLoadDialog.currentFolder = emulator.downloadsFolder
+        stateLoadDialog.open()
+    }
+
     header: ToolBar {
         Row {
             ToolButton {
@@ -55,7 +91,17 @@ ApplicationWindow {
             }
             ToolButton { text: "Choose core"; focusPolicy: Qt.NoFocus; onClicked: coreDialog.open() }
             ToolButton { text: "Open game"; focusPolicy: Qt.NoFocus; onClicked: romDialog.open() }
-            ToolButton { text: "Input settings"; focusPolicy: Qt.NoFocus; onClicked: inputDialog.open() }
+            ToolButton { text: "Settings"; focusPolicy: Qt.NoFocus; onClicked: settingsMenu.open() }
+            ToolButton {
+                text: "Save state"; focusPolicy: Qt.NoFocus
+                enabled: emulator.gameLoaded && !window.showLibrary
+                onClicked: window.saveState()
+            }
+            ToolButton {
+                text: "Load state"; focusPolicy: Qt.NoFocus
+                enabled: emulator.gameLoaded && !window.showLibrary
+                onClicked: window.loadState()
+            }
         }
     }
 
@@ -76,15 +122,74 @@ ApplicationWindow {
         onPlay: (game) => window.play(game)
     }
 
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        width: notice.implicitWidth + 24
+        height: notice.implicitHeight + 12
+        radius: 4
+        color: "#cc000000"
+        visible: noticeTimer.running
+        Label { id: notice; anchors.centerIn: parent; color: "white" }
+        Timer { id: noticeTimer; interval: 2500 }
+    }
+
+    // The other settings windows open on top of this one,
+    // so closing them brings you back here
+    Popup {
+        id: settingsMenu
+        anchors.centerIn: Overlay.overlay
+        width: 260
+        modal: true
+        focus: true
+        onAboutToShow: emulator.setPaused(true)
+        onClosed: window.resume()
+
+        contentItem: ColumnLayout {
+            focus: true
+            Label { text: "Settings"; font.bold: true }
+            Button { text: "Input settings"; Layout.fillWidth: true; onClicked: inputDialog.open() }
+            Button { text: "State settings"; Layout.fillWidth: true; onClicked: stateDialog.open() }
+            Button { text: "Close"; Layout.alignment: Qt.AlignRight; onClicked: settingsMenu.close() }
+        }
+    }
+
+    StateSettingsDialog {
+        id: stateDialog
+        emulator: window.view
+        onClosed: settingsMenu.contentItem.forceActiveFocus()
+    }
+
     InputSettingsDialog {
         id: inputDialog
         input: emulator.input
         currentCore: emulator.coreId
-        onAboutToShow: emulator.setPaused(true)
-        onClosed: {
-            emulator.setPaused(window.showLibrary)
-            emulator.forceActiveFocus()
+        onClosed: settingsMenu.contentItem.forceActiveFocus()
+    }
+
+    FileDialog {
+        id: stateSaveDialog
+        title: "Save state"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "state"
+        nameFilters: ["Save states (*.state)"]
+        onAccepted: {
+            window.report(emulator.saveState(selectedFile), "State saved")
+            window.resume()
         }
+        onRejected: window.resume()
+    }
+
+    FileDialog {
+        id: stateLoadDialog
+        title: "Load state"
+        nameFilters: ["Save states (*.state)", "All files (*)"]
+        onAccepted: {
+            window.report(emulator.loadState(selectedFile), "State loaded")
+            window.resume()
+        }
+        onRejected: window.resume()
     }
 
     FileDialog {

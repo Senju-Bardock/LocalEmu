@@ -49,6 +49,12 @@ const std::vector<Button> &allButtons()
     return buttons;
 }
 
+// Both PlayStations share the same pad layout
+bool isPlayStation(const QString &core)
+{
+    return core == "pcsx_rearmed" || core == "pcsx2";
+}
+
 // Consoles only show the buttons they really have
 std::vector<Button> buttonsFor(const QString &core)
 {
@@ -61,7 +67,7 @@ std::vector<Button> buttonsFor(const QString &core)
         // Only the PlayStation pad has a second pair of triggers and clickable sticks.
         // melonDS DS uses R2 to tap the screen with the right stick cursor
         const bool dsTap = core == "melondsds" && button.id == RETRO_DEVICE_ID_JOYPAD_R2;
-        if (core != "pcsx_rearmed" && extra && !dsTap)
+        if (!isPlayStation(core) && extra && !dsTap)
             continue;
         // Game Boy has neither, Game Boy Advance only has L and R
         if (core == "gambatte" && (xy || lr))
@@ -140,7 +146,8 @@ QVariantList InputSettings::cores(const QString &currentCore) const
     QVariantList list{entry("gambatte", "Game Boy / Color (Gambatte)"),
                       entry("mgba", "Game Boy Advance (mGBA)"),
                       entry("melondsds", "Nintendo DS (melonDS DS)"),
-                      entry("pcsx_rearmed", "PlayStation (PCSX ReARMed)")};
+                      entry("pcsx_rearmed", "PlayStation (PCSX ReARMed)"),
+                      entry("pcsx2", "PlayStation 2 (LRPS2)")};
     const bool listed = std::any_of(list.cbegin(), list.cend(), [&](const QVariant &item) {
         return item.toMap()["id"] == currentCore;
     });
@@ -157,7 +164,7 @@ InputSettings::Bindings InputSettings::defaults(const QString &core)
         bindings[button.id].key = button.key;
         for (const char *input : button.pad) {
             // On PlayStation the left stick is analog, not a second d-pad
-            if (core == "pcsx_rearmed" && QString(input).startsWith("a:left")
+            if (isPlayStation(core) && QString(input).startsWith("a:left")
                 && !QString(input).startsWith("a:lefttrigger"))
                 continue;
             bindings[button.id].pad.append(input);

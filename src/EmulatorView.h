@@ -31,6 +31,10 @@ class EmulatorView : public QQuickPaintedItem
     Q_PROPERTY(bool loadFromFile READ loadFromFile WRITE setLoadFromFile NOTIFY stateSettingsChanged)
     Q_PROPERTY(int ps2Resolution READ ps2Resolution WRITE setPs2Resolution NOTIFY ps2ResolutionChanged)
     Q_PROPERTY(QUrl downloadsFolder READ downloadsFolder CONSTANT)
+    Q_PROPERTY(bool fastForward READ fastForward WRITE setFastForward NOTIFY fastForwardChanged)
+    Q_PROPERTY(double fastForwardSpeed READ fastForwardSpeed WRITE setFastForwardSpeed NOTIFY fastForwardSettingsChanged)
+    Q_PROPERTY(bool fastForwardLabel READ fastForwardLabel WRITE setFastForwardLabel NOTIFY fastForwardSettingsChanged)
+    Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
 
 public:
     explicit EmulatorView(QQuickItem *parent = nullptr);
@@ -62,12 +66,26 @@ public:
     int ps2Resolution() const;
     void setPs2Resolution(int multiplier);
 
+    // Fast forward: on or off is not remembered, its settings are
+    bool fastForward() const { return m_fastForward; }
+    double fastForwardSpeed() const { return m_fastForwardSpeed; }
+    bool fastForwardLabel() const { return m_fastForwardLabel; }
+    void setFastForward(bool enabled);
+    void setFastForwardSpeed(double speed);   // ignored outside 1 to 4
+    void setFastForwardLabel(bool visible);
+
+    bool darkMode() const;
+    void setDarkMode(bool enabled);
+
 signals:
     void statusChanged();
     void coreIdChanged();
     void gameLoadedChanged();
     void stateSettingsChanged();
     void ps2ResolutionChanged();
+    void fastForwardChanged();
+    void fastForwardSettingsChanged();
+    void darkModeChanged();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -99,6 +117,7 @@ private:
     void loadSave();
     void writeSave();
     void startAudio(double sampleRate);
+    int frameInterval() const;            // timer interval in milliseconds
     void tick();
     void setStatus(const QString &status);
 
@@ -149,4 +168,10 @@ private:
     QByteArray m_pending;                // sound not yet accepted by the device
     qsizetype m_audioTarget = 0;         // bytes we try to keep queued
     QString m_status;
+
+    bool m_fastForward = false;
+    double m_fastForwardSpeed = 2.0;
+    bool m_fastForwardLabel = true;
+    double m_resamplePosition = 0;       // next sound frame to keep while fast forwarding
+    double m_fps = 60.0;                 // the game's own frame rate
 };

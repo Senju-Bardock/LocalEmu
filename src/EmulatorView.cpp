@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QMediaDevices>
 #include <QMouseEvent>
@@ -61,6 +62,9 @@ EmulatorView::EmulatorView(QQuickItem *parent) : QQuickPaintedItem(parent)
 {
     s_instance = this;
     QDir().mkpath(systemFolder() + "/pcsx2/bios");   // ready from the first run, before any game
+    const QSettings settings(settingsFile(), QSettings::IniFormat);
+    m_fastForwardSpeed = qBound(1.0, settings.value("fastForward/speed", 2.0).toDouble(), 4.0);
+    m_fastForwardLabel = settings.value("fastForward/showLabel", true).toBool();
     setAcceptedMouseButtons(Qt::LeftButton);   // the DS touch screen
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &EmulatorView::tick);
@@ -201,11 +205,11 @@ bool EmulatorView::load(const QUrl &corePath, const QUrl &romPath)
     avInfo(&av);
     if (m_hwRequested && !startHardwareRender(av))
         return fail("Could not start drawing with the graphics card");
-    const double fps = av.timing.fps > 0 ? av.timing.fps : 60.0;
+    m_fps = av.timing.fps > 0 ? av.timing.fps : 60.0;
     startAudio(av.timing.sample_rate);
     // With sound we check often and let the audio set the pace.
     // Without it, one frame per tick is the best we can do.
-    m_timer.start(m_audio ? 1 : qRound(1000.0 / fps));   // 1 ms: never keep a late frame waiting
+    m_timer.start(frameInterval());
 
     setStatus(QString());
     emit gameLoadedChanged();
@@ -240,6 +244,7 @@ void EmulatorView::unload()
     m_keys.clear();
     m_touching = false;
     m_frame = QImage();
+    setFastForward(false);   // every game starts at normal speed
     update();
     emit gameLoadedChanged();
 }
@@ -350,6 +355,56 @@ void EmulatorView::setPs2Resolution(int multiplier)
     emit ps2ResolutionChanged();
 }
 
+void EmulatorView::setFastForward(bool enabled)
+{
+    if (enabled == m_fastForward || (enabled && !m_gameLoaded))
+        return;
+    m_fastForward = enabled;
+    m_resamplePosition = 0;
+    m_timer.setInterval(frameInterval());
+    update();   // shows or hides the label, even while paused
+    emit fastForwardChanged();
+}
+
+void EmulatorView::setFastForwardSpeed(double speed)
+{
+    if (!(speed >= 1.0 && speed <= 4.0))
+        return;
+    m_fastForwardSpeed = qRound(speed * 100) / 100.0;   // two decimals at most
+    QSettings(settingsFile(), QSettings::IniFormat).setValue("fastForward/speed", m_fastForwardSpeed);
+    m_timer.setInterval(frameInterval());
+    emit fastForwardSettingsChanged();
+}
+
+void EmulatorView::setFastForwardLabel(bool visible)
+{
+    m_fastForwardLabel = visible;
+    QSettings(settingsFile(), QSettings::IniFormat).setValue("fastForward/showLabel", visible);
+    update();
+    emit fastForwardSettingsChanged();
+}
+
+bool EmulatorView::darkMode() const
+{
+    return QSettings(settingsFile(), QSettings::IniFormat).value("ui/darkMode", false).toBool();
+}
+
+void EmulatorView::setDarkMode(bool enabled)
+{
+    QSettings(settingsFile(), QSettings::IniFormat).setValue("ui/darkMode", enabled);
+    emit darkModeChanged();
+}
+
+// With sound we check every millisecond and let the audio set the pace.
+// Without it, one frame per tick is the best we can do
+int EmulatorView::frameInterval() const
+{
+    if (m_audio)
+        return 1;
+    const double speed = m_fastForward ? m_fastForwardSpeed : 1.0;
+    return qMax(1, qRound(1000.0 / (m_fps * speed)));
+}
+
 QUrl EmulatorView::downloadsFolder() const
 {
     return QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
@@ -457,7 +512,7 @@ void EmulatorView::tick()
         m_audio.reset();
         m_audioDevice = nullptr;
         m_pending.clear();
-        m_timer.start(17);
+        m_timer.start(frameInterval());
         return;
     }
 
@@ -495,6 +550,22 @@ void EmulatorView::paint(QPainter *painter)
     // (higher resolutions), smoothing keeps the extra detail from flickering
     painter->setRenderHint(QPainter::SmoothPixmapTransform, m_frame.width() > target.width());
     painter->drawImage(target, m_frame);
+
+    if (!m_fastForward || !m_fastForwardLabel)
+        return;
+    const QString text = "Fast Forward";
+    QFont font = painter->font();
+    font.setPixelSize(16);
+    font.setBold(true);
+    painter->setFont(font);
+    const QSizeF size = QFontMetricsF(font).size(Qt::TextSingleLine, text) + QSizeF(20, 10);
+    const QRectF box(target.topLeft() + QPointF(10, 10), size);
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(QColor(0, 0, 0, 225));   // almost opaque black
+    painter->drawRoundedRect(box, 5, 5);
+    painter->setPen(Qt::white);
+    painter->drawText(box, Qt::AlignCenter, text);
 }
 
 // The frame scaled to fit the item, keeping its aspect ratio, and centered
@@ -689,9 +760,23 @@ void EmulatorView::audioSample(int16_t left, int16_t right)
 size_t EmulatorView::audioBatch(const int16_t *data, size_t frames)
 {
     // One audio frame = left + right sample
-    if (s_instance->m_audioDevice)
-        s_instance->m_pending.append(reinterpret_cast<const char *>(data),
-                                     frames * 2 * sizeof(int16_t));
+    EmulatorView *view = s_instance;
+    if (!view->m_audioDevice)
+        return frames;
+
+    const qsizetype frameBytes = 2 * sizeof(int16_t);
+    if (!view->m_fastForward) {
+        view->m_pending.append(reinterpret_cast<const char *>(data), frames * frameBytes);
+        return frames;
+    }
+    // Fast forward: keep one of every "speed" sound frames. Each video frame then
+    // fills less of the audio queue, so tick() runs the game that many times faster
+    double position = view->m_resamplePosition;
+    for (; position < frames; position += view->m_fastForwardSpeed) {
+        const int16_t *frame = data + 2 * static_cast<size_t>(position);
+        view->m_pending.append(reinterpret_cast<const char *>(frame), frameBytes);
+    }
+    view->m_resamplePosition = position - frames;
     return frames;
 }
 

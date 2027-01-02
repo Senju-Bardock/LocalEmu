@@ -44,6 +44,12 @@ ApplicationWindow {
         onActivated: window.toggleFullScreen()
     }
     Shortcut {
+        sequence: "Tab"
+        autoRepeat: false
+        enabled: window.playing && !window.showLibrary && !settingsMenu.opened
+        onActivated: emulator.fastForward = !emulator.fastForward
+    }
+    Shortcut {
         sequence: "Escape"
         enabled: window.fullScreen
         onActivated: window.toggleFullScreen()
@@ -142,6 +148,11 @@ ApplicationWindow {
                 checked: emulator.fastForward
                 onClicked: emulator.fastForward = checked
             }
+            ToolButton {
+                text: "Full screen"; focusPolicy: Qt.NoFocus
+                enabled: window.playing && !window.showLibrary
+                onClicked: window.toggleFullScreen()
+            }
         }
     }
 
@@ -162,7 +173,9 @@ ApplicationWindow {
         radius: 6
         padding: 8
         focusPolicy: Qt.NoFocus
-        visible: window.playing && !window.showLibrary && !window.fullScreen
+        // Only when maximized: in a small window it would cover the game
+        visible: window.playing && !window.showLibrary
+                 && window.visibility === Window.Maximized
         onClicked: window.toggleFullScreen()
         ToolTip.visible: hovered
         ToolTip.text: "Full screen (F11)"

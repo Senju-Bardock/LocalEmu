@@ -29,6 +29,7 @@ class EmulatorView : public QQuickPaintedItem
     Q_PROPERTY(bool gameLoaded READ gameLoaded NOTIFY gameLoadedChanged)
     Q_PROPERTY(bool saveToFile READ saveToFile WRITE setSaveToFile NOTIFY stateSettingsChanged)
     Q_PROPERTY(bool loadFromFile READ loadFromFile WRITE setLoadFromFile NOTIFY stateSettingsChanged)
+    Q_PROPERTY(int ps2Resolution READ ps2Resolution WRITE setPs2Resolution NOTIFY ps2ResolutionChanged)
     Q_PROPERTY(QUrl downloadsFolder READ downloadsFolder CONSTANT)
 
 public:
@@ -57,11 +58,16 @@ public:
     void setLoadFromFile(bool enabled);
     QUrl downloadsFolder() const;
 
+    // 1, 2 or 4 times the PS2's own resolution, read when a game loads
+    int ps2Resolution() const;
+    void setPs2Resolution(int multiplier);
+
 signals:
     void statusChanged();
     void coreIdChanged();
     void gameLoadedChanged();
     void stateSettingsChanged();
+    void ps2ResolutionChanged();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;

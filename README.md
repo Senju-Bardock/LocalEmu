@@ -74,6 +74,16 @@ when the game starts, and higher values need more from the graphics card.
 The library reads each disc to tell PS1 and PS2 apart. A `.chd` cannot be read that way:
 put PS2 `.chd` files in a folder with `ps2` in its name.
 
+## Fast forward
+
+The **Fast Forward** button runs the game faster, x2 by default. **Settings > Fast Forward**
+changes the speed (up to x4) and hides the on-screen label. Heavy games may not reach high speeds.
+
+## Full screen and dark mode
+
+Press **F11** or the button in the bottom right corner to see only the game; **F11** or
+**Esc** goes back. **Settings > Dark Mode** darkens the app.
+
 ## Save states
 
 **Save state** and **Load state** keep one snapshot per game. **Settings > State settings**
@@ -98,5 +108,6 @@ Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
 - [x] PS1
 - [x] PS2 (up to improvements)
 - [x] Game Library
+- [x] Full screen, fast forward and dark mode
 
 `third_party/libretro.h` comes from libretro-common (MIT license).

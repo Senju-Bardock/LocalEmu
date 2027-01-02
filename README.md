@@ -76,12 +76,13 @@ put PS2 `.chd` files in a folder with `ps2` in its name.
 
 ## Fast forward
 
-The **Fast Forward** button runs the game faster, x2 by default. **Settings > Fast Forward**
+The **Fast Forward** button or **Tab** runs the game faster, x2 by default, keeping the pitch
+of the sound. **Settings > Fast Forward**
 changes the speed (up to x4) and hides the on-screen label. Heavy games may not reach high speeds.
 
 ## Full screen and dark mode
 
-Press **F11** or the button in the bottom right corner to see only the game; **F11** or
+Press **F11** or **Full screen** (also a corner button when the window is maximized) to see only the game; **F11** or
 **Esc** goes back. **Settings > Dark Mode** darkens the app.
 
 ## Save states

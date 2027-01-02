@@ -549,7 +549,9 @@ void EmulatorView::mouseUngrabEvent()
 
 static void coreLog(retro_log_level level, const char *format, ...)
 {
-    if (level < RETRO_LOG_WARN)
+    // Also show which PS2 game was detected and which database is used
+    const bool gameDatabase = std::strstr(format, "GameDB") || std::strstr(format, "GameIndex");
+    if (level < RETRO_LOG_WARN && !gameDatabase)
         return;
     va_list args;
     va_start(args, format);
@@ -605,6 +607,12 @@ bool EmulatorView::environment(unsigned cmd, void *data)
         // More drawing threads than the default 2, for menus full of effects
         if (std::strcmp(variable->key, "pcsx2_sw_renderer_threads") == 0) {
             variable->value = "8";
+            return true;
+        }
+        // Lets system/pcsx2/resources/GameIndex.yaml replace the per-game fixes
+        // built into the core. Without that file, the built-in ones are used
+        if (std::strcmp(variable->key, "pcsx2_use_external_gameindex") == 0) {
+            variable->value = "enabled";
             return true;
         }
         if (std::strcmp(variable->key, "pcsx2_upscale_multiplier") == 0) {

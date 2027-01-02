@@ -96,7 +96,7 @@ Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
 - [x] NDS
 - [x] Save states
 - [x] PS1
-- [ ] PS2 (in testing)
+- [x] PS2
 - [x] Game Library
 
 `third_party/libretro.h` comes from libretro-common (MIT license).

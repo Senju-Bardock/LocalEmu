@@ -5,7 +5,6 @@
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
@@ -41,15 +40,6 @@ static bool isPlayStationDisc(const QString &suffix)
 {
     return QStringList{"cue", "chd", "pbp", "m3u", "iso", "img", "bin"}.contains(suffix);
 }
-
-// Temporary: measures how regular PS2 frames are, and prints it every second
-static struct {
-    QElapsedTimer second;
-    int frames = 0, pictures = 0;
-    qint64 slowest = 0;   // milliseconds
-    qint64 copying = 0;       // time spent copying the picture of this frame
-    qint64 slowestCopy = 0;   // the part of "slowest" that was copying
-} stats;
 
 static QString consoleFolder(const QString &extension)
 {
@@ -473,36 +463,13 @@ void EmulatorView::tick()
 
     // Run a frame only while the sound queue is low. One per tick: running
     // several in a row would hide all pictures but the last one
-    int ran = 0;
     if (m_audio->bufferSize() - m_audio->bytesFree() + m_pending.size() < m_audioTarget) {
-        QElapsedTimer spent;
-        spent.start();
-        stats.copying = 0;
-        m_run();   // calls videoRefresh, which fills stats.copying
-        const qint64 total = spent.elapsed();
-        if (total > stats.slowest) {
-            stats.slowest = total;
-            stats.slowestCopy = stats.copying;
-        }
-        ++ran;
+        m_run();
     }
     // Hand over the sound, including what did not fit last time
     const qint64 written = m_audioDevice->write(m_pending);
     if (written > 0)
         m_pending.remove(0, written);
-
-    stats.frames += ran;
-    if (m_coreId == "pcsx2" && (!stats.second.isValid() || stats.second.elapsed() >= 1000)) {
-        qInfo("%s: frames %d, new pictures %d, slowest frame %lld ms (core %lld, copy %lld), picture %dx%d",
-              m_hwStarted ? "GPU" : "CPU", stats.frames, stats.pictures,
-              static_cast<long long>(stats.slowest),
-              static_cast<long long>(stats.slowest - stats.slowestCopy),
-              static_cast<long long>(stats.slowestCopy),
-              m_frame.width(), m_frame.height());
-        stats.frames = stats.pictures = 0;
-        stats.slowest = stats.slowestCopy = 0;
-        stats.second.start();
-    }
 }
 
 bool EmulatorView::fail(const QString &message)
@@ -693,9 +660,6 @@ void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned heigh
 {
     if (!data)   // duplicated frame
         return;
-    ++stats.pictures;
-    QElapsedTimer copy;
-    copy.start();
     if (data == RETRO_HW_FRAME_BUFFER_VALID) {   // drawn by the graphics card
         const QImage picture = s_instance->m_hw.readFrame(width, height);
         if (!picture.isNull())   // nothing to collect on the first one
@@ -705,7 +669,6 @@ void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned heigh
         s_instance->m_frame = QImage(static_cast<const uchar *>(data), width, height,
                                      pitch, s_instance->m_format).copy();
     }
-    stats.copying += copy.elapsed();
     s_instance->update();
 }
 

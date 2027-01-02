@@ -1,10 +1,12 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQuickStyle>
 
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     app.setApplicationName("LocalEmu");   // names the data folder
+    QQuickStyle::setStyle("Fusion");      // looks right in both light and dark mode
 
     QQmlApplicationEngine engine;
     engine.load(QUrl("qrc:/LocalEmu/qml/Main.qml"));

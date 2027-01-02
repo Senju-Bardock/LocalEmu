@@ -15,6 +15,7 @@
 #include "Gamepad.h"
 #include "HwContext.h"
 #include "InputSettings.h"
+#include "TimeStretcher.h"
 #include "libretro.h"
 
 // QML item that loads a libretro core, runs the game and draws it.
@@ -172,6 +173,6 @@ private:
     bool m_fastForward = false;
     double m_fastForwardSpeed = 2.0;
     bool m_fastForwardLabel = true;
-    double m_resamplePosition = 0;       // next sound frame to keep while fast forwarding
+    TimeStretcher m_stretcher;           // keeps the pitch while fast forwarding
     double m_fps = 60.0;                 // the game's own frame rate
 };

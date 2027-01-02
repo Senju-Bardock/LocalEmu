@@ -68,6 +68,9 @@ The game is drawn with the graphics card through OpenGL 3.3. If that is not
 available, it is drawn with the CPU. To compare both, set the environment
 variable `LOCALEMU_PS2_SOFTWARE=1` to force the CPU.
 
+**Settings → PS2 resolution** draws at 1x, 2x or 4x the console's resolution. It applies
+when the game starts, and higher values need more from the graphics card.
+
 The library reads each disc to tell PS1 and PS2 apart. A `.chd` cannot be read that way:
 put PS2 `.chd` files in a folder with `ps2` in its name.
 

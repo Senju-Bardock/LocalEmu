@@ -4,7 +4,7 @@ project(LocalEmu LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Quick Multimedia OpenGL)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Multimedia OpenGL)
 qt_standard_project_setup()
 
 # SDL3, for gamepads. Downloaded and built the first time, as a static library
@@ -26,6 +26,7 @@ qt_add_qml_module(localemu
 	VERSION 1.0
 	RESOURCE_PREFIX /
 	QML_FILES qml/Main.qml qml/InputSettingsDialog.qml qml/LibraryView.qml qml/StateSettingsDialog.qml
+              qml/FastForwardDialog.qml qml/ToggleSwitch.qml
 	SOURCES src/EmulatorView.h src/EmulatorView.cpp
             src/HwContext.h src/HwContext.cpp
             src/Gamepad.h src/Gamepad.cpp
@@ -38,5 +39,5 @@ set_source_files_properties(src/HwContext.cpp PROPERTIES
     COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang>:-O2>")
 
 target_include_directories(localemu PRIVATE src third_party)
-target_link_libraries(localemu PRIVATE Qt6::Quick Qt6::Multimedia Qt6::OpenGL SDL3::SDL3-static)
+target_link_libraries(localemu PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::OpenGL SDL3::SDL3-static)
 set_target_properties(localemu PROPERTIES WIN32_EXECUTABLE ON)

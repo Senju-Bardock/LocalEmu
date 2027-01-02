@@ -33,6 +33,10 @@ qt_add_qml_module(localemu
             src/Library.h src/Library.cpp
 )
 
+# The picture copy runs for every pixel: optimize it even in Debug builds
+set_source_files_properties(src/HwContext.cpp PROPERTIES
+    COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang>:-O2>")
+
 target_include_directories(localemu PRIVATE src third_party)
 target_link_libraries(localemu PRIVATE Qt6::Quick Qt6::Multimedia Qt6::OpenGL SDL3::SDL3-static)
 set_target_properties(localemu PROPERTIES WIN32_EXECUTABLE ON)

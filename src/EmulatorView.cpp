@@ -349,6 +349,17 @@ void EmulatorView::setLoadFromFile(bool enabled)
     emit stateSettingsChanged();
 }
 
+int EmulatorView::ps2Resolution() const
+{
+    return QSettings(settingsFile(), QSettings::IniFormat).value("video/ps2Resolution", 1).toInt();
+}
+
+void EmulatorView::setPs2Resolution(int multiplier)
+{
+    QSettings(settingsFile(), QSettings::IniFormat).setValue("video/ps2Resolution", multiplier);
+    emit ps2ResolutionChanged();
+}
+
 QUrl EmulatorView::downloadsFolder() const
 {
     return QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
@@ -482,11 +493,12 @@ void EmulatorView::tick()
 
     stats.frames += ran;
     if (m_coreId == "pcsx2" && (!stats.second.isValid() || stats.second.elapsed() >= 1000)) {
-        qInfo("%s: frames %d, new pictures %d, slowest frame %lld ms (core %lld, copy %lld)",
+        qInfo("%s: frames %d, new pictures %d, slowest frame %lld ms (core %lld, copy %lld), picture %dx%d",
               m_hwStarted ? "GPU" : "CPU", stats.frames, stats.pictures,
               static_cast<long long>(stats.slowest),
               static_cast<long long>(stats.slowest - stats.slowestCopy),
-              static_cast<long long>(stats.slowestCopy));
+              static_cast<long long>(stats.slowestCopy),
+              m_frame.width(), m_frame.height());
         stats.frames = stats.pictures = 0;
         stats.slowest = stats.slowestCopy = 0;
         stats.second.start();
@@ -511,8 +523,11 @@ void EmulatorView::paint(QPainter *painter)
     if (m_frame.isNull())
         return;
 
-    painter->setRenderHint(QPainter::SmoothPixmapTransform, false);   // sharp pixels
-    painter->drawImage(frameRect(), m_frame);
+    const QRectF target = frameRect();
+    // Sharp pixels when enlarging. When the picture is bigger than the window
+    // (higher resolutions), smoothing keeps the extra detail from flickering
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, m_frame.width() > target.width());
+    painter->drawImage(target, m_frame);
 }
 
 // The frame scaled to fit the item, keeping its aspect ratio, and centered
@@ -623,6 +638,11 @@ bool EmulatorView::environment(unsigned cmd, void *data)
         // More drawing threads than the default 2, for menus full of effects
         if (std::strcmp(variable->key, "pcsx2_sw_renderer_threads") == 0) {
             variable->value = "8";
+            return true;
+        }
+        if (std::strcmp(variable->key, "pcsx2_upscale_multiplier") == 0) {
+            const int multiplier = s_instance->ps2Resolution();
+            variable->value = multiplier == 4 ? "4x" : multiplier == 2 ? "2x" : "1x (Native)";
             return true;
         }
         // PS2 draws with the graphics card, or with the CPU if OpenGL 3.3 is

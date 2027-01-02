@@ -16,6 +16,7 @@ ApplicationWindow {
     property bool playing: false // is there a game loaded?
     property bool showLibrary: true
     property string message
+    property url game            // last game started
     readonly property var view: emulator
 
     // Picks the core from the game's extension and starts it
@@ -30,6 +31,7 @@ ApplicationWindow {
             showLibrary = true
             return
         }
+        window.game = game
         playing = emulator.load(gameCore, game)
         message = playing ? "" : emulator.status
         showLibrary = !playing
@@ -151,6 +153,34 @@ ApplicationWindow {
             Label { text: "Settings"; font.bold: true }
             Button { text: "Input settings"; Layout.fillWidth: true; onClicked: inputDialog.open() }
             Button { text: "State settings"; Layout.fillWidth: true; onClicked: stateDialog.open() }
+            RowLayout {
+                Label { text: "PS2 resolution"; Layout.fillWidth: true }
+                ComboBox {
+                    textRole: "text"
+                    valueRole: "value"
+                    model: [
+                        { text: "1x (original)", value: 1 },
+                        { text: "2x", value: 2 },
+                        { text: "4x", value: 4 }
+                    ]
+                    Component.onCompleted: currentIndex = indexOfValue(emulator.ps2Resolution)
+                    onActivated: emulator.ps2Resolution = currentValue
+                }
+            }
+            Label {
+                text: "Applies when the game starts. Save your state before restarting."
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Button {
+                text: "Restart game"
+                visible: window.playing && emulator.coreId === "pcsx2"
+                Layout.fillWidth: true
+                onClicked: {
+                    window.play(window.game)
+                    settingsMenu.close()
+                }
+            }
             Button { text: "Close"; Layout.alignment: Qt.AlignRight; onClicked: settingsMenu.close() }
         }
     }

@@ -360,7 +360,7 @@ void EmulatorView::setFastForward(bool enabled)
     if (enabled == m_fastForward || (enabled && !m_gameLoaded))
         return;
     m_fastForward = enabled;
-    m_resamplePosition = 0;
+    m_stretcher.reset();
     m_timer.setInterval(frameInterval());
     update();   // shows or hides the label, even while paused
     emit fastForwardChanged();
@@ -477,6 +477,7 @@ QString EmulatorView::loadState(const QUrl &file)
     if (!m_unserialize(state.constData(), static_cast<size_t>(state.size())))
         return "The core could not load that state";
     m_pending.clear();   // sound from before the jump
+    m_stretcher.reset();
     return QString();
 }
 
@@ -497,6 +498,7 @@ void EmulatorView::startAudio(double sampleRate)
     m_audio = std::move(audio);
     m_audioDevice = device;
     m_audioTarget = format.bytesForDuration(60000);          // about 60 ms of delay
+    m_stretcher.configure(format.sampleRate());
 }
 
 void EmulatorView::tick()
@@ -764,19 +766,14 @@ size_t EmulatorView::audioBatch(const int16_t *data, size_t frames)
     if (!view->m_audioDevice)
         return frames;
 
-    const qsizetype frameBytes = 2 * sizeof(int16_t);
     if (!view->m_fastForward) {
-        view->m_pending.append(reinterpret_cast<const char *>(data), frames * frameBytes);
+        view->m_pending.append(reinterpret_cast<const char *>(data),
+                               frames * 2 * sizeof(int16_t));
         return frames;
     }
-    // Fast forward: keep one of every "speed" sound frames. Each video frame then
-    // fills less of the audio queue, so tick() runs the game that many times faster
-    double position = view->m_resamplePosition;
-    for (; position < frames; position += view->m_fastForwardSpeed) {
-        const int16_t *frame = data + 2 * static_cast<size_t>(position);
-        view->m_pending.append(reinterpret_cast<const char *>(frame), frameBytes);
-    }
-    view->m_resamplePosition = position - frames;
+    // Fast forward: the sound gets "speed" times shorter, with the same pitch. Each
+    // video frame then fills less of the queue, so tick() runs the game faster
+    view->m_stretcher.process(data, frames, view->m_fastForwardSpeed, view->m_pending);
     return frames;
 }
 

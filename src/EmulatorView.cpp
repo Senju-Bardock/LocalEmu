@@ -677,7 +677,9 @@ void EmulatorView::videoRefresh(const void *data, unsigned width, unsigned heigh
     QElapsedTimer copy;
     copy.start();
     if (data == RETRO_HW_FRAME_BUFFER_VALID) {   // drawn by the graphics card
-        s_instance->m_frame = s_instance->m_hw.readFrame(width, height);
+        const QImage picture = s_instance->m_hw.readFrame(width, height);
+        if (!picture.isNull())   // nothing to collect on the first one
+            s_instance->m_frame = picture;
     } else {
         // copy() because the buffer belongs to the core
         s_instance->m_frame = QImage(static_cast<const uchar *>(data), width, height,

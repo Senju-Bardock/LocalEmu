@@ -29,13 +29,15 @@ qt_add_qml_module(localemu
               qml/FastForwardDialog.qml qml/ToggleSwitch.qml
 	SOURCES src/EmulatorView.h src/EmulatorView.cpp
             src/HwContext.h src/HwContext.cpp
+            src/TimeStretcher.h src/TimeStretcher.cpp
             src/Gamepad.h src/Gamepad.cpp
             src/InputSettings.h src/InputSettings.cpp
             src/Library.h src/Library.cpp
 )
 
-# The picture copy runs for every pixel: optimize it even in Debug builds
-set_source_files_properties(src/HwContext.cpp PROPERTIES
+# The picture copy and the sound stretching do a lot of work:
+# optimize them even in Debug builds
+set_source_files_properties(src/HwContext.cpp src/TimeStretcher.cpp PROPERTIES
     COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang>:-O2>")
 
 target_include_directories(localemu PRIVATE src third_party)

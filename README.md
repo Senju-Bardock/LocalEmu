@@ -15,7 +15,7 @@ A desktop retro console emulator built with C++ , QML and Libretro cores.
 
 - PCSX ReARMed, for PS1: `pcsx_rearmed_libretro.dll`, from the same place
 
-- LRPS2, for PS2: `pcsx2_libretro.dll`, from the same place
+- PCEE2, for PS2: `pcsx2_libretro.dll`, from the [Libretro library](https://docs.libretro.com/library/pcee2/)
 
 ## Build and Run
 
@@ -96,7 +96,7 @@ Save files are stored in `%APPDATA%\LocalEmu\saves`, in one folder per console:
 - [x] NDS
 - [x] Save states
 - [x] PS1
-- [x] PS2
+- [x] PS2 (up to improvements)
 - [x] Game Library
 
 `third_party/libretro.h` comes from libretro-common (MIT license).
